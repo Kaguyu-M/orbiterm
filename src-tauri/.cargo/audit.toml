@@ -1,0 +1,12 @@
+# cargo audit (job "Audit des dépendances" of .github/workflows/checks.yml).
+# Every ignored advisory says why, and when to remove it.
+
+[advisories]
+ignore = [
+  # rsa 0.10.0-rc.18, Marvin attack (timing of RSA private-key operations). Pinned with "=" by
+  # picky / sspi (IronRDP) and russh 0.65.1; russh 0.65.4 moves to rsa 0.10.0 but conflicts with
+  # picky. Orbiterm only uses the RSA private key to sign the SSH client authentication, once
+  # per connection, not observable as a decryption oracle; RDP uses the server's public key only.
+  # Remove when IronRDP (picky) moves to rsa >= 0.10.0, then `cargo update -p russh`.
+  "RUSTSEC-2023-0071",
+]

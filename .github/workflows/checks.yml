@@ -1,6 +1,7 @@
 # Vérifications : contrôle du code Svelte/TypeScript, Clippy et tests Rust, sous Windows et Linux.
 # Lancées à chaque envoi sur main, sur les demandes de fusion, et avant toute publication
-# (release.yml appelle ce workflow et ne compile rien s'il échoue).
+# (release.yml appelle ce workflow et ne compile rien s'il échoue). Chaque lundi, l'audit des
+# dépendances seul repasse pour signaler les failles publiées depuis.
 name: Vérifications
 
 on:
@@ -12,6 +13,8 @@ on:
       - "livrables/**"
       - "**.md"
   pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -24,8 +27,32 @@ permissions:
   contents: read
 
 jobs:
+  # Known vulnerabilities (RustSec, npm advisories) in the dependencies. Ignored advisories are
+  # listed with their reason in src-tauri/.cargo/audit.toml.
+  audit:
+    name: Audit des dépendances
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: cargo audit
+        working-directory: src-tauri
+        run: cargo audit
+
+      # only what ships in the app: the build tools (SvelteKit, Vite…) run on our machines only
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=moderate
+
   checks:
     name: Tests ${{ matrix.name }}
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
