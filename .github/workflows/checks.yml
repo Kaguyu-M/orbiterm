@@ -108,6 +108,13 @@ jobs:
       # the Rust crate embeds the built front end: build it first
       - run: npm run build
 
+      # The SSH and Telnet server tests open an interactive PowerShell: on a fresh runner its first
+      # start (modules loaded and scanned) can take over 40 s. Start it once beforehand.
+      - name: Préchauffage de PowerShell (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: powershell -NoLogo -Command "Import-Module PSReadLine; Get-Module -ListAvailable | Out-Null; $PSVersionTable.PSVersion"
+
       - name: Tests Rust
         working-directory: src-tauri
         run: cargo test --locked

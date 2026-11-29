@@ -260,8 +260,9 @@ async fn ssh_server() {
     }
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let mut ok = false;
-    // a cold PowerShell (CI runners) can drop what is typed before it is ready: type it again
-    for i in 0..600 {
+    // a cold PowerShell (CI runners: first start, modules scanned) can stay silent for more than
+    // 40 s and drop what is typed before it is ready: type it again, wait up to 2 minutes
+    for i in 0..2400 {
         if i % 100 == 0 {
             conn.write(cmd).await.unwrap();
         }
@@ -391,8 +392,9 @@ async fn telnet_server() {
     s.write_all(b"pw-telnet\r\n").await.unwrap();
     acc.clear();
     let mut buf = [0u8; 4096];
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(40);
-    // a cold PowerShell (CI runners) can drop what is typed before it is ready: type it again
+    // a cold PowerShell (CI runners: first start, modules scanned) can stay silent for more than
+    // 40 s and drop what is typed before it is ready: type it again, wait up to 2 minutes
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let mut sent_at: Option<tokio::time::Instant> = None;
     // typed command echoed by the shell + its output; like a terminal, answer the
     // cursor position requests (Windows ConPTY waits for one before starting)
