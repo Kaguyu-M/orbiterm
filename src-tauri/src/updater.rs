@@ -17,6 +17,8 @@ const DOWNLOAD: &str = "https://github.com/Kaguyu-M/orbiterm/releases/download";
 
 /// Public Ed25519 key (base64 of its 32 bytes) whose private half, the GitHub secret
 /// `UPDATE_SIGNING_KEY`, signs `SHA256SUMS.txt` of every release.
+// the in-app update exists on Windows only (elsewhere: read by the tests)
+#[cfg_attr(not(windows), allow(dead_code))]
 const SIGNING_KEY: &str = "LpsOkFW7Ngs0xlR+OAmcL6llGtt+NvZSq+4GoaDYhlA=";
 
 /// Whether `sig_b64` (base64 Ed25519 signature) signs `data` with the key `key_b64`.
