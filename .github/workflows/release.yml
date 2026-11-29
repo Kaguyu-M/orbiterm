@@ -118,6 +118,13 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
+      # only for the public key built into the application (checked against the secret below)
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          sparse-checkout: src-tauri/src/updater.rs
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -125,6 +132,31 @@ jobs:
 
       - name: Sommes de contrôle
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      # Ed25519 signature of the checksums: the in-app updater refuses a release without it
+      # (public key: SIGNING_KEY in src-tauri/src/updater.rs). The key is read from the
+      # environment by node, never written to the disk nor to the log.
+      - name: Signature des sommes de contrôle
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          test -n "$UPDATE_SIGNING_KEY" || { echo "::error::secret UPDATE_SIGNING_KEY absent"; exit 1; }
+          node -e '
+            const c = require("crypto"), fs = require("fs");
+            const key = c.createPrivateKey({ key: Buffer.from(process.env.UPDATE_SIGNING_KEY.trim(), "base64"), format: "der", type: "pkcs8" });
+            const data = fs.readFileSync("dist/SHA256SUMS.txt");
+            const sig = c.sign(null, data, key);
+            const pub = c.createPublicKey(key);
+            if (!c.verify(null, data, pub, sig)) process.exit(1);
+            const raw = pub.export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
+            const built = /const SIGNING_KEY: &str = "([^"]*)"/.exec(fs.readFileSync("src-tauri/src/updater.rs", "utf8"))?.[1];
+            if (built !== raw) {
+              console.log("::error::la clé publique de l application (" + built + ") ne correspond pas au secret (" + raw + ")");
+              process.exit(1);
+            }
+            fs.writeFileSync("dist/SHA256SUMS.txt.sig", sig.toString("base64") + "\n");
+            console.log("clé publique :", raw);
+          '
 
       - name: Créer ou mettre à jour la Release
         env:

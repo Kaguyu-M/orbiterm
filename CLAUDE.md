@@ -58,6 +58,10 @@ cd src-tauri && cargo test --test exp_xxx -- --ignored --nocapture   # expérien
    pousser : `.github/workflows/release.yml` repasse les vérifications, compile (NSIS + zip portable sous
    Windows, .deb + .rpm sous Ubuntu), crée la Release GitHub, construit les dépôts APT / DNF / pacman signés
    (GitHub Pages) et le manifeste Scoop (le bot commite `bucket/orbiterm.json` sur `main` : `git pull` après).
+   `SHA256SUMS.txt` est signé (Ed25519) avec le secret `UPDATE_SIGNING_KEY` : la mise à jour intégrée
+   refuse une publication sans `SHA256SUMS.txt.sig` valide. La clé publique est `SIGNING_KEY` dans
+   `src-tauri/src/updater.rs` ; la publication échoue si elle ne correspond pas au secret. Ne jamais
+   changer cette clé sans garder l'ancienne pour signer la version qui l'introduit.
 4. Jamais deux publications en même temps. Si un job échoue pour une raison passagère :
    `gh run rerun <id> --failed`.
 - winget : PR microsoft/winget-pkgs en attente de modération (paquet `Kaguyu-M.Orbiterm`) ; ensuite

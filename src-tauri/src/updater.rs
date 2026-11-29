@@ -2,7 +2,10 @@
 //!
 //! Only the Windows installer can be replaced by the application itself: the new installer is
 //! downloaded from the GitHub release, its SHA-256 is compared with the one published in
-//! `SHA256SUMS.txt` of the same release, then it is started and Orbiterm closes. Every other
+//! `SHA256SUMS.txt` of the same release, whose Ed25519 signature (`SHA256SUMS.txt.sig`, made by
+//! the release workflow) is checked first against the key built into the application: someone
+//! able to replace the files of a release still cannot get an installer of their own started.
+//! Then the installer is started and Orbiterm closes. Every other
 //! kind of installation (Scoop, portable zip, .deb, .rpm, Nix) is updated by its own tool:
 //! the application only tells which command to run.
 
@@ -11,6 +14,27 @@ use serde::Serialize;
 use crate::error::{AppError, AppResult};
 
 const DOWNLOAD: &str = "https://github.com/Kaguyu-M/orbiterm/releases/download";
+
+/// Public Ed25519 key (base64 of its 32 bytes) whose private half, the GitHub secret
+/// `UPDATE_SIGNING_KEY`, signs `SHA256SUMS.txt` of every release.
+const SIGNING_KEY: &str = "LpsOkFW7Ngs0xlR+OAmcL6llGtt+NvZSq+4GoaDYhlA=";
+
+/// Whether `sig_b64` (base64 Ed25519 signature) signs `data` with the key `key_b64`.
+pub fn signed_by(data: &[u8], sig_b64: &str, key_b64: &str) -> bool {
+    use base64::Engine;
+    use ed25519_dalek::{Signature, VerifyingKey};
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let (Ok(key), Ok(sig)) = (b64.decode(key_b64.trim()), b64.decode(sig_b64.trim())) else {
+        return false;
+    };
+    let (Ok(key), Ok(sig)) = (<[u8; 32]>::try_from(key), <[u8; 64]>::try_from(sig)) else {
+        return false;
+    };
+    let Ok(key) = VerifyingKey::from_bytes(&key) else {
+        return false;
+    };
+    key.verify_strict(data, &Signature::from_bytes(&sig)).is_ok()
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct UpdateMode {
@@ -113,7 +137,18 @@ pub async fn download(version: &str, progress: impl Fn(u64, Option<u64>)) -> App
     if sums.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(AppError::Config(format!("la publication {version} est introuvable")));
     }
-    let sums = sums.error_for_status().map_err(net)?.text().await.map_err(net)?;
+    let sums = sums.error_for_status().map_err(net)?.bytes().await.map_err(net)?;
+    // the listing is trusted only when signed with the key of the application
+    let unsigned = || AppError::Config("la liste des empreintes de la publication n'est pas signée par Orbiterm : installation annulée".into());
+    let sig = client.get(release_url(version, "SHA256SUMS.txt.sig")).send().await.map_err(net)?;
+    if sig.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(unsigned());
+    }
+    let sig = sig.error_for_status().map_err(net)?.text().await.map_err(net)?;
+    if !signed_by(&sums, &sig, SIGNING_KEY) {
+        return Err(unsigned());
+    }
+    let sums = String::from_utf8_lossy(&sums);
     let want = expected_sum(&sums, &name).ok_or_else(|| AppError::Config("empreinte de l'installateur absente de la publication".into()))?;
 
     let mut resp = client.get(release_url(version, &name)).send().await.map_err(net)?.error_for_status().map_err(net)?;
@@ -210,6 +245,23 @@ mod tests {
         assert_eq!(expected_sum(&text, "court.exe"), None); // not a SHA-256
         assert_eq!(expected_sum(&text, "setup.exe"), None); // the whole name must match
         assert_eq!(release_url("0.8.4", "SHA256SUMS.txt"), "https://github.com/Kaguyu-M/orbiterm/releases/download/v0.8.4/SHA256SUMS.txt");
+    }
+
+    #[test]
+    fn checksum_signature() {
+        // throwaway key made for this test only
+        let key = "qSz7GGhLFLoj6Y1OEglAkQmlDvqu6r9+Tw9AXQt93BE=";
+        let sig = "bEIJqQrtLn4hZuxNl7uL9vrd5kyJXwzqGRX8CEVMTLmT8dwp+BDoUmuHlG6PEiM1U+W6QD3yliL5V5JEghbFBA==";
+        let data = b"aaaa  Orbiterm_9.9.9_x64-setup.exe\n";
+        assert!(signed_by(data, sig, key));
+        assert!(signed_by(data, &format!("{sig}\n"), key), "trailing newline of the .sig file");
+        assert!(!signed_by(b"bbbb  Orbiterm_9.9.9_x64-setup.exe\n", sig, key), "other content");
+        assert!(!signed_by(data, sig, SIGNING_KEY), "other key");
+        assert!(!signed_by(data, "", key) && !signed_by(data, "pas du base64", key) && !signed_by(data, sig, "AAAA"));
+        // the key built into the application is a valid Ed25519 public key
+        use base64::Engine;
+        let k = base64::engine::general_purpose::STANDARD.decode(SIGNING_KEY).expect("SIGNING_KEY en base64");
+        assert!(ed25519_dalek::VerifyingKey::from_bytes(&k.try_into().expect("32 octets")).is_ok());
     }
 
     #[cfg(windows)]

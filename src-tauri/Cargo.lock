@@ -4642,6 +4642,7 @@ dependencies = [
  "chrono",
  "des 0.8.1",
  "directories",
+ "ed25519-dalek",
  "env_logger",
  "flate2",
  "futures-util",

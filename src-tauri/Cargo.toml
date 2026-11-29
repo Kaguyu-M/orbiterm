@@ -37,6 +37,8 @@ anyhow = "1"
 log = "0.4"
 base64 = "0.22"
 sha2 = "0.10"
+# signature of the release checksums, checked before an update (already pulled in by russh)
+ed25519-dalek = "3"
 portable-pty = "0.9"
 serialport = { version = "4", default-features = false }
 which = "7"
