@@ -24,6 +24,8 @@ mod keyhook;
 mod gst_h264;
 pub mod vnc;
 pub mod importer;
+pub mod jumpchain;
+pub mod ssh_config;
 pub mod keygen;
 pub mod monitor;
 pub mod known_hosts;
@@ -129,6 +131,17 @@ pub fn run() {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 handle.state::<commands::AppState>().servers.autostart().await;
+            });
+            // live view of ~/.ssh/config: the session tree is reloaded when the file changes
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tauri::Emitter;
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    if handle.state::<commands::AppState>().refresh_ssh_config().await {
+                        let _ = handle.emit("sessions-changed", ());
+                    }
+                }
             });
             Ok(())
         })

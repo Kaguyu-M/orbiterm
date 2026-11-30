@@ -4,6 +4,8 @@ import {
   api,
   asApiError,
   describe,
+  isLinked,
+  LINKED_FOLDER,
   newSession,
   protocol,
   viewOf,
@@ -23,10 +25,19 @@ import {
   type ServerStatus,
 } from "./api";
 import type { KeyMap } from "./shortcuts";
+import { hopLabel, jumpHops } from "./jumps";
+import { onSessionsChanged } from "./bus";
 
 import { terminals } from "./Terminal.svelte";
 
-type Secrets ={ password?: string; passphrase?: string; jump_password?: string; remember?: boolean };
+type Secrets = {
+  password?: string;
+  passphrase?: string;
+  jump_password?: string;
+  /** jump hosts n° 2 and next of a chain, by index (1 = second hop) */
+  hop_passwords?: Record<number, string>;
+  remember?: boolean;
+};
 import type { MenuItem } from "./MenuBar.svelte";
 
 export type TabState = "connecting" | "open" | "closed" | "error";
@@ -129,6 +140,8 @@ export interface Prefs {
   sshX11: boolean;
   sshCompression: boolean;
   sshSftp: boolean;
+  /** show the hosts of ~/.ssh/config in the session tree (read live from the file) */
+  sshConfigLive: boolean;
   /** information bar (CPU, RAM…) under SSH terminals */
   sshMonitor: boolean;
   /** welcome box (X11, compression, SFTP browser…) at the top of SSH terminals */
@@ -200,6 +213,7 @@ export const DEFAULT_PREFS: Prefs = {
   sshX11: false,
   sshCompression: false,
   sshSftp: true,
+  sshConfigLive: true,
   sshMonitor: true,
   sshAgent: true,
   agentForward: false,
@@ -465,11 +479,18 @@ class App {
   }
 
   async reload() {
-    this.store = await api.sessionsLoad();
+    const st = await api.sessionsLoad();
+    if (this.prefs.sshConfigLive === false) {
+      st.folders = st.folders.filter((f) => f.id !== LINKED_FOLDER);
+      st.sessions = st.sessions.filter((x) => !isLinked(x.id));
+    }
+    this.store = st;
   }
 
   async init() {
     await this.reload().catch((e) => this.alert(asApiError(e).message));
+    // ~/.ssh/config changed (or a file it includes): its hosts are read again
+    await onSessionsChanged(() => this.reload().catch(() => {})).catch(() => {});
     this.shells = await api.localShells().catch(() => []);
     await this.refreshX();
     await this.refreshTunnels();
@@ -606,12 +627,19 @@ class App {
         }
         case "need_jump_password": {
           const rdgw = s.kind === "rdp" && !!s.extra?.rdp_gateway;
-          const ju = rdgw ? s.extra?.rdp_gateway_user : s.extra?.jump_user || s.username;
-          const what = rdgw ? `de la passerelle RD ${ju ? ju + "@" : ""}${s.extra?.rdp_gateway}` : `du rebond SSH ${ju ? ju + "@" : ""}${s.extra?.jump_host}`;
+          const hop = err.hop ?? 0;
+          const hops = jumpHops(s);
+          const ju = s.extra?.rdp_gateway_user;
+          const what = rdgw
+            ? `de la passerelle RD ${ju ? ju + "@" : ""}${s.extra?.rdp_gateway}`
+            : hops.length > 1
+              ? `du rebond SSH n° ${hop + 1} sur ${hops.length} (${hops[hop] ? hopLabel(hops[hop]) : "?"})`
+              : `du rebond SSH ${hops[0] ? hopLabel(hops[0]) : (s.extra?.jump_host ?? "")}`;
           const r = await this.ask(`${note}Mot de passe ${what}`, "", true, check, canStore);
           if (!r) throw cancelled;
           if (r.checked) await this.rememberPasswords(s);
-          return this.withSecrets(s, run, { ...sec, jump_password: r.value, remember: r.checked });
+          const next = hop === 0 ? { ...sec, jump_password: r.value } : { ...sec, hop_passwords: { ...sec.hop_passwords, [hop]: r.value } };
+          return this.withSecrets(s, run, { ...next, remember: r.checked });
         }
         case "need_passphrase": {
           const r = await this.ask(`${note}Passphrase de la clé ${s.key_path}`, "", true);
@@ -622,10 +650,16 @@ class App {
           if (sec.password !== undefined) return this.withSecrets(s, run, { ...sec, password: undefined }, "⚠ Mot de passe refusé — ");
           if (sec.passphrase !== undefined) return this.withSecrets(s, run, { ...sec, passphrase: undefined }, "⚠ Clé refusée — ");
           break;
-        case "jump_auth_failed":
-          if (sec.jump_password !== undefined)
+        case "jump_auth_failed": {
+          const hop = err.hop ?? 0;
+          if (hop === 0 && sec.jump_password !== undefined)
             return this.withSecrets(s, run, { ...sec, jump_password: undefined }, s.kind === "rdp" ? "⚠ Mot de passe de la passerelle refusé — " : "⚠ Mot de passe du rebond refusé — ");
+          if (hop > 0 && sec.hop_passwords?.[hop] !== undefined) {
+            const { [hop]: _refused, ...rest } = sec.hop_passwords;
+            return this.withSecrets(s, run, { ...sec, hop_passwords: rest }, `⚠ Mot de passe du rebond n° ${hop + 1} refusé — `);
+          }
           break;
+        }
         case "ssh":
           if (sec.passphrase !== undefined && /decrypt|passphrase|crypto/i.test(err.message))
             return this.withSecrets(s, run, { ...sec, passphrase: undefined }, "⚠ Passphrase incorrecte — ");
@@ -801,9 +835,13 @@ class App {
 
   async saveSession(s: Session, openAfter = false) {
     this.editing = null;
+    // a host of ~/.ssh/config cannot change: what was changed becomes a session of its own
+    const linked = isLinked(s.id);
+    if (linked) s = { ...s, id: "", folder: "" };
     try {
       const saved = await api.sessionSave(s);
       await this.reload();
+      if (linked) this.info(`Copie « ${saved.name} » enregistrée dans vos sessions : l'hôte d'origine reste lu dans ~/.ssh/config.`);
       if (openAfter) this.openSession(saved);
     } catch (e) {
       this.alert(asApiError(e).message);
@@ -814,10 +852,12 @@ class App {
     const copy = structuredClone($state.snapshot(s)) as Session;
     copy.id = "";
     copy.name = `${s.name} (copie)`;
+    if (isLinked(copy.folder)) copy.folder = "";
     await this.saveSession(copy);
   }
 
   async deleteSession(s: Session) {
+    if (isLinked(s.id)) return this.info(`« ${s.name} » vient de ~/.ssh/config : supprimez-le dans ce fichier.`);
     if (!(await this.confirm(`Supprimer la session « ${s.name} » ?`))) return;
     await api.sessionDelete(s.id);
     this.recent = this.recent.filter((r) => r.session.id !== s.id);
@@ -1015,7 +1055,7 @@ class App {
           const scale = Math.round((window.devicePixelRatio || 1) * 100);
           const id = await api.termOpen({ session: { ...snap, remember_password: s.remember_password }, cols: guessCols(snap), rows: 32, scale, ...sec });
           // kept in memory only, to open a separate SFTP session later
-          if (sec.password !== undefined || sec.jump_password !== undefined) this.typedSecrets.set(tab.key, { ...sec });
+          if (sec.password !== undefined || sec.jump_password !== undefined || sec.hop_passwords) this.typedSecrets.set(tab.key, { ...sec });
           return id;
         },
         initial,
@@ -1173,8 +1213,8 @@ class App {
     // password: typed in this tab (memory), else copied inside the keyring
     const typed = this.typedSecrets.get(tab.key);
     let secrets: Secrets | undefined;
-    if (typed && (typed.password !== undefined || typed.jump_password !== undefined)) {
-      secrets = { password: typed.password, jump_password: typed.jump_password, remember: true };
+    if (typed && (typed.password !== undefined || typed.jump_password !== undefined || typed.hop_passwords)) {
+      secrets = { password: typed.password, jump_password: typed.jump_password, hop_passwords: typed.hop_passwords, remember: true };
     } else if (src.id) {
       await api.passwordCopy(src.id, target.id).catch(() => false);
     }

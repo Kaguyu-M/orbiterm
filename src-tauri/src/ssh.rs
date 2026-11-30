@@ -138,7 +138,8 @@ pub struct ConnectParams {
     pub cols: u32,
     pub rows: u32,
     pub known_hosts: PathBuf,
-    pub jump: Option<JumpParams>,
+    /// jump hosts crossed in this order before the server (ProxyJump), empty = direct
+    pub jumps: Vec<JumpParams>,
     pub mode: ShellMode,
     /// local DISPLAY to forward X11 to (None = no X11 forwarding)
     pub x11_display: Option<String>,
@@ -168,7 +169,7 @@ impl ConnectParams {
             cols: 80,
             rows: 24,
             known_hosts,
-            jump: None,
+            jumps: vec![],
             mode: ShellMode::Shell,
             x11_display: None,
             compression: false,
@@ -434,8 +435,8 @@ pub struct SshConnection {
     sftp: Mutex<Option<Arc<SftpSession>>>,
     /// the server refused the SFTP subsystem: the file browser uses shell commands + SCP
     no_sftp: std::sync::atomic::AtomicBool,
-    /// the jump host connection, kept alive as long as this one
-    jump: Option<Handle<ClientHandler>>,
+    /// the jump host connections (chain order), kept alive as long as this one
+    jumps: Vec<Handle<ClientHandler>>,
     shared: Arc<Shared>,
     tasks: StdMutex<Vec<JoinHandle<()>>>,
     forwards: StdMutex<Vec<ActiveForward>>,
@@ -543,9 +544,12 @@ impl SshConnection {
             user: p.username.clone(),
             host: p.host.clone(),
             port: p.port,
-            jump: p.jump.as_ref().map(|j| match j.port {
-                22 => format!("{}@{}", j.username, j.host),
-                port => format!("{}@{}:{port}", j.username, j.host),
+            jump: (!p.jumps.is_empty()).then(|| {
+                p.jumps
+                    .iter()
+                    .map(|j| crate::jumpchain::Hop { user: j.username.clone(), host: j.host.clone(), port: j.port }.label())
+                    .collect::<Vec<_>>()
+                    .join(" → ")
             }),
             compression: p.compression,
             sftp_browser,
@@ -554,35 +558,42 @@ impl SshConnection {
         let shared = Arc::new(Shared::default());
         let shell_tag = uuid::Uuid::new_v4().simple().to_string();
 
-        // optional jump host (ProxyJump), authenticated with its own credentials
-        let jump = match p.jump {
-            Some(j) => {
-                let mut jh = open_transport(
-                    config.clone(),
-                    &j.host,
-                    j.port,
-                    &p.known_hosts,
-                    prompter.clone(),
-                    Arc::new(Shared::default()),
-                    None,
-                )
-                .await?;
-                match authenticate(&mut jh, &j.host, &j.username, j.credentials, p.agent, p.auth_prompter.clone()).await {
-                    Ok(()) => {}
-                    Err(AppError::AuthFailed) => return Err(AppError::JumpAuthFailed),
-                    Err(AppError::NeedPassword) => return Err(AppError::NeedJumpPassword),
-                    Err(AppError::NeedPassphrase) => {
-                        return Err(AppError::Config("la clé du rebond SSH est protégée par une passphrase (non prise en charge)".into()));
-                    }
-                    Err(e) => return Err(e),
+        // optional jump hosts (ProxyJump), each one reached through the previous one and
+        // authenticated with its own credentials; all kept open as long as the connection
+        let mut jumps: Vec<Handle<ClientHandler>> = Vec::with_capacity(p.jumps.len());
+        for (i, j) in p.jumps.into_iter().enumerate() {
+            let mut jh = open_transport(
+                config.clone(),
+                &j.host,
+                j.port,
+                &p.known_hosts,
+                prompter.clone(),
+                Arc::new(Shared::default()),
+                jumps.last(),
+            )
+            .await
+            .map_err(|e| match e {
+                // say which rebound of a chain cannot be reached
+                AppError::Conn(m) if i > 0 => AppError::Conn(format!("rebond n° {} : {m}", i + 1)),
+                e => e,
+            })?;
+            match authenticate(&mut jh, &j.host, &j.username, j.credentials, p.agent, p.auth_prompter.clone()).await {
+                Ok(()) => {}
+                Err(AppError::AuthFailed) => return Err(AppError::hop_auth_failed(i)),
+                Err(AppError::NeedPassword) => return Err(AppError::need_hop_password(i)),
+                Err(AppError::NeedPassphrase) => {
+                    return Err(AppError::Config(format!(
+                        "la clé du rebond SSH {} est protégée par une passphrase : chargez-la dans l'agent SSH",
+                        j.host
+                    )));
                 }
-                Some(jh)
+                Err(e) => return Err(e),
             }
-            None => None,
-        };
+            jumps.push(jh);
+        }
 
         let mut handle =
-            open_transport(config, &p.host, p.port, &p.known_hosts, prompter, shared.clone(), jump.as_ref()).await?;
+            open_transport(config, &p.host, p.port, &p.known_hosts, prompter, shared.clone(), jumps.last()).await?;
         authenticate(&mut handle, &p.host, &p.username, p.credentials, p.agent, p.auth_prompter).await?;
 
         // system summary, gathered on its own channel before the shell starts; written
@@ -685,7 +696,7 @@ impl SshConnection {
             writer,
             sftp: Mutex::new(None),
             no_sftp: Default::default(),
-            jump,
+            jumps,
             shared,
             tasks: StdMutex::new(vec![]),
             forwards: StdMutex::new(vec![]),
@@ -831,7 +842,8 @@ impl SshConnection {
             let _ = w.eof().await;
         }
         let _ = self.handle.disconnect(Disconnect::ByApplication, "", "fr").await;
-        if let Some(j) = &self.jump {
+        // innermost first: each rebound carries the next one
+        for j in self.jumps.iter().rev() {
             let _ = j.disconnect(Disconnect::ByApplication, "", "fr").await;
         }
     }

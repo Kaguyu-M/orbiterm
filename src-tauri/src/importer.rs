@@ -405,116 +405,15 @@ fn read_putty_raw() -> Vec<(String, HashMap<String, String>)> {
 
 // ------------------------------------------------------------------ OpenSSH config
 
-fn expand_tilde(p: &str, home: &Path) -> String {
-    match p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")) {
-        Some(rest) => home.join(rest).to_string_lossy().into_owned(),
-        None => p.to_string(),
-    }
-}
-
-/// `[bind:]port`
-fn split_bind(s: &str) -> Option<(String, u16)> {
-    match s.rsplit_once(':') {
-        Some((h, p)) => Some((h.trim_matches(['[', ']']).to_string(), p.parse().ok()?)),
-        None => Some((String::new(), s.parse().ok()?)),
-    }
-}
-
-fn ssh_forward(kind: ForwardKind, value: &str) -> Option<Forward> {
-    let mut parts = value.split_whitespace();
-    let (bind_host, bind_port) = split_bind(parts.next()?)?;
-    let (dest_host, dest_port) = match kind {
-        ForwardKind::Dynamic => (String::new(), 0),
-        _ => {
-            let (h, p) = parts.next()?.rsplit_once(':')?;
-            (h.trim_matches(['[', ']']).to_string(), p.parse().ok()?)
-        }
-    };
-    Some(Forward { kind, bind_host, bind_port, dest_host, dest_port })
-}
-
+/// Hosts of an OpenSSH configuration, resolved like `ssh` does (see `ssh_config`).
 pub fn parse_ssh_config(text: &str, home: &Path) -> Batch {
+    ssh_config_batch(&crate::ssh_config::SshConfig::parse(text, home))
+}
+
+fn ssh_config_batch(c: &crate::ssh_config::SshConfig) -> Batch {
     let mut b = Batch::default();
-    // (aliases, options in order)
-    type HostBlock = (Vec<String>, Vec<(String, String)>);
-    let mut blocks: Vec<HostBlock> = vec![];
-    let mut in_match = false;
-    for line in text.lines() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
-            continue;
-        }
-        let (k, v) = match l.split_once(|c: char| c.is_whitespace() || c == '=') {
-            Some((k, v)) => (k.to_ascii_lowercase(), v.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim().to_string()),
-            None => continue,
-        };
-        match k.as_str() {
-            "host" => {
-                in_match = false;
-                let aliases: Vec<String> =
-                    v.split_whitespace().filter(|a| !a.contains(['*', '?', '!'])).map(String::from).collect();
-                blocks.push((aliases, vec![]));
-            }
-            "match" => in_match = true,
-            _ if !in_match => {
-                if let Some(last) = blocks.last_mut() {
-                    last.1.push((k, v.trim_matches('"').to_string()));
-                }
-            }
-            _ => {}
-        }
-    }
-    for (aliases, opts) in blocks {
-        for alias in aliases {
-            let mut s = blank("ssh", &alias);
-            s.host = alias.clone();
-            let mut seen = std::collections::HashSet::new();
-            for (k, v) in &opts {
-                // first value wins, like OpenSSH (except forwards, which accumulate)
-                let repeatable = matches!(k.as_str(), "localforward" | "remoteforward" | "dynamicforward");
-                if !repeatable && !seen.insert(k.clone()) {
-                    continue;
-                }
-                match k.as_str() {
-                    "hostname" => s.host = v.replace("%h", &alias),
-                    "user" => s.username = v.clone(),
-                    "port" => s.port = v.parse().unwrap_or(22),
-                    "identityfile" => {
-                        s.auth = AuthMethod::Key;
-                        s.key_path = expand_tilde(v, home);
-                    }
-                    "forwardx11" if v.eq_ignore_ascii_case("yes") => {
-                        s.extra.insert("x11".into(), "1".into());
-                    }
-                    "compression" if v.eq_ignore_ascii_case("yes") => {
-                        s.extra.insert("compression".into(), "1".into());
-                    }
-                    "proxyjump" if !v.eq_ignore_ascii_case("none") => {
-                        let first = v.split(',').next().unwrap_or("").trim_start_matches("ssh://");
-                        let (user, rest) = match first.rsplit_once('@') {
-                            Some((u, r)) => (u, r),
-                            None => ("", first),
-                        };
-                        let (h, p) = match rest.rsplit_once(':') {
-                            Some((h, p)) if p.parse::<u16>().is_ok() => (h, p),
-                            _ => (rest, ""),
-                        };
-                        s.extra.insert("jump_host".into(), h.to_string());
-                        if !p.is_empty() {
-                            s.extra.insert("jump_port".into(), p.to_string());
-                        }
-                        if !user.is_empty() {
-                            s.extra.insert("jump_user".into(), user.to_string());
-                        }
-                    }
-                    "localforward" => s.forwards.extend(ssh_forward(ForwardKind::Local, v)),
-                    "remoteforward" => s.forwards.extend(ssh_forward(ForwardKind::Remote, v)),
-                    "dynamicforward" => s.forwards.extend(ssh_forward(ForwardKind::Dynamic, v)),
-                    _ => {}
-                }
-            }
-            b.items.push(Item { path: vec![], session: s });
-        }
+    for alias in c.aliases() {
+        b.items.push(Item { path: vec![], session: c.session(alias) });
     }
     b
 }
@@ -553,7 +452,7 @@ pub fn detect() -> Vec<ImportSource> {
     }
     let sc = ssh_config_path();
     if sc.is_file() {
-        let count = read_text(&sc).map(|t| parse_ssh_config(&t, &h).items.len()).unwrap_or(0);
+        let count = crate::ssh_config::SshConfig::load(&sc, &h).aliases().len();
         out.push(ImportSource { id: "ssh_config".into(), label: "OpenSSH (~/.ssh/config)".into(), path: sc.to_string_lossy().into(), count });
     }
     out
@@ -577,7 +476,10 @@ pub fn load(source: &str, path: Option<&str>) -> AppResult<(String, Batch)> {
         "putty" => Ok(("PuTTY".into(), putty_batch(read_putty_raw()))),
         "ssh_config" => {
             let p = path.map(PathBuf::from).unwrap_or_else(ssh_config_path);
-            Ok(("OpenSSH".into(), parse_ssh_config(&read_text(&p)?, &h)))
+            if !p.is_file() {
+                return Err(AppError::NotFound(p.to_string_lossy().into_owned()));
+            }
+            Ok(("OpenSSH".into(), ssh_config_batch(&crate::ssh_config::SshConfig::load(&p, &h))))
         }
         "file" => {
             let p = PathBuf::from(path.ok_or_else(|| AppError::Config("aucun fichier".into()))?);
@@ -585,7 +487,7 @@ pub fn load(source: &str, path: Option<&str>) -> AppResult<(String, Batch)> {
             if text.contains("[Bookmarks") {
                 Ok(("MobaXterm".into(), parse_mobaxterm(&text, &h)))
             } else {
-                Ok(("OpenSSH".into(), parse_ssh_config(&text, &h)))
+                Ok(("OpenSSH".into(), ssh_config_batch(&crate::ssh_config::SshConfig::load(&p, &h))))
             }
         }
         other => Err(AppError::Config(format!("source d'import inconnue : {other}"))),
@@ -721,16 +623,16 @@ odd=#999#42%x%1#MobaFont%10#0# #-1\r\n\
 
     #[test]
     fn ssh_config() {
-        let text = "Host *\n  User nobody\n\nHost web web2\n  HostName %h.example.com\n  User deploy\n  Port 2200\n  IdentityFile ~/.ssh/id_ed25519\n  ForwardX11 yes\n  LocalForward 8080 localhost:80\n  DynamicForward 1080\n  ProxyJump admin@bastion:2222\n\nMatch host x\n  User ignored\n\nHost=db\n  HostName=10.0.0.9\n";
+        // OpenSSH semantics: the first value obtained wins, so "Host *" goes last
+        let text = "Host web web2\n  HostName %h.example.com\n  User deploy\n  Port 2200\n  IdentityFile ~/.ssh/id_ed25519\n  ForwardX11 yes\n  LocalForward 8080 localhost:80\n  DynamicForward 1080\n  ProxyJump admin@bastion:2222\n\nMatch host x\n  User ignored\n\nHost=db\n  HostName=10.0.0.9\n\nHost *\n  User nobody\n";
         let b = parse_ssh_config(text, Path::new("/home/me"));
         let names: Vec<_> = b.items.iter().map(|i| i.session.name.as_str()).collect();
         assert_eq!(names, vec!["web", "web2", "db"]);
         let w = &b.items[1].session;
         assert_eq!((w.host.as_str(), w.port, w.username.as_str()), ("web2.example.com", 2200, "deploy"));
         assert_eq!(w.key_path.replace('\\', "/"), "/home/me/.ssh/id_ed25519");
-        assert_eq!(w.opt("jump_host"), "bastion");
-        assert_eq!(w.opt("jump_port"), "2222");
-        assert_eq!(w.opt("jump_user"), "admin");
+        assert_eq!(w.opt("jump_host"), "admin@bastion:2222");
+        assert_eq!(b.items[2].session.username, "nobody", "Host * applies to what the blocks above leave");
         assert_eq!(w.forwards.len(), 2);
         assert_eq!(b.items[2].session.host, "10.0.0.9");
     }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte";
-  import { api, asApiError, describe, protocol, type Folder, type Session } from "./api";
+  import { api, asApiError, describe, isLinked, protocol, type Folder, type Session } from "./api";
   import Modal from "./Modal.svelte";
   import { clickSelect } from "./selection";
 
@@ -79,6 +79,28 @@
       };
       return;
     }
+    if (isLinked(s.id)) {
+      // host of ~/.ssh/config: read from the file, copied to be changed
+      app.ctx = {
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          { label: "Exécuter", icon: "play", action: () => app.openSession(s) },
+          { sep: true },
+          { label: "Copier dans mes sessions", icon: "copy", action: () => app.saveSession({ ...$state.snapshot(s) } as Session) },
+          { label: "Modifier une copie…", icon: "edit", action: () => (app.editing = s) },
+          { sep: true },
+          {
+            label: "Oublier les mots de passe enregistrés",
+            icon: "key",
+            action: () => api.passwordForget(s.id).then(() => app.info("Mot de passe supprimé du trousseau.")),
+          },
+          { sep: true },
+          { label: "Lu depuis ~/.ssh/config : à modifier dans ce fichier", disabled: true, action: () => {} },
+        ],
+      };
+      return;
+    }
     app.ctx = {
       x: e.clientX,
       y: e.clientY,
@@ -113,6 +135,17 @@
     selectedFolder = f?.id ?? null;
     multi = [];
     selected = null;
+    if (f && isLinked(f.id)) {
+      app.ctx = {
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          { label: "Hôtes lus depuis ~/.ssh/config (mis à jour quand le fichier change)", disabled: true, action: () => {} },
+          { label: "Masquer ce dossier (Paramètres → SSH)", icon: "settings", action: () => (app.showSettings = true) },
+        ],
+      };
+      return;
+    }
     app.ctx = {
       x: e.clientX,
       y: e.clientY,
@@ -171,7 +204,9 @@
     for (let cur = id; cur; cur = app.store.folders.find((x) => x.id === cur)?.parent ?? "") if (cur === ancestor) return true;
     return false;
   }
-  const canDrop = (m: Moved, target: string) => !m.folder || !isInside(target, m.folder);
+  // nothing goes into the ~/.ssh/config folder, nothing leaves it (read from the file)
+  const canDrop = (m: Moved, target: string) =>
+    !isLinked(target) && !(m.folder && isLinked(m.folder)) && !m.sessions.some(isLinked) && (!m.folder || !isInside(target, m.folder));
 
   async function moveTo(m: Moved, target: string) {
     if (!canDrop(m, target)) return;

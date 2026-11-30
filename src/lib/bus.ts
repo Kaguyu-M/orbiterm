@@ -40,6 +40,11 @@ export async function startBus() {
   });
 }
 
+/** ~/.ssh/config changed: the session tree must be read again. */
+export async function onSessionsChanged(cb: () => void) {
+  return listen("sessions-changed", () => cb());
+}
+
 type CloseWatcher = (connId: string, reason: string, ended: boolean, lost: boolean) => void;
 const closeWatchers = new Set<CloseWatcher>();
 

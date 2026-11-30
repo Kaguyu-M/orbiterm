@@ -160,11 +160,14 @@ pub struct Store {
     pub tunnels: Vec<Tunnel>,
     #[serde(default)]
     pub macros: Vec<Macro>,
+    /// hosts of ~/.ssh/config shown live (never saved, see `ssh_config`)
+    #[serde(skip)]
+    pub linked: Vec<Session>,
 }
 
 impl Default for Store {
     fn default() -> Self {
-        Self { version: STORE_VERSION, folders: vec![], sessions: vec![], tunnels: vec![], macros: vec![] }
+        Self { version: STORE_VERSION, folders: vec![], sessions: vec![], tunnels: vec![], macros: vec![], linked: vec![] }
     }
 }
 
@@ -319,7 +322,22 @@ impl Store {
     }
 
     pub fn session(&self, id: &str) -> AppResult<&Session> {
-        self.sessions.iter().find(|s| s.id == id).ok_or_else(|| AppError::NotFound(id.into()))
+        self.sessions.iter().chain(&self.linked).find(|s| s.id == id).ok_or_else(|| AppError::NotFound(id.into()))
+    }
+
+    /// What the session tree shows: the saved sessions, then the hosts of ~/.ssh/config in
+    /// their own folder.
+    pub fn with_linked(&self) -> Store {
+        let mut s = self.clone();
+        if !s.linked.is_empty() {
+            s.folders.push(Folder {
+                id: crate::ssh_config::LINKED_FOLDER.into(),
+                name: crate::ssh_config::LINKED_NAME.into(),
+                parent: String::new(),
+            });
+            s.sessions.append(&mut s.linked);
+        }
+        s
     }
 }
 

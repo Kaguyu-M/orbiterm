@@ -799,3 +799,106 @@ async fn ssh_login_with_agent() {
     assert!(log.iter().any(|l| l.msg.contains(&format!("(clé {fp})"))), "{log:?}");
     m.stop(ServerKind::Ssh).await;
 }
+
+// ------------------------------------------------------------------ chained jump hosts
+
+/// Three built-in SSH servers with their own password: the client reaches C through A then
+/// B (ProxyJump A,B). Each server's log shows which hop it relayed to, so the test checks
+/// that the connection really went A → B → C and never A → C.
+#[tokio::test]
+async fn ssh_jump_chain_three_servers() {
+    use orbiterm_lib::ssh::{JumpParams, ShellMode};
+    let mut servers = vec![];
+    for (name, pw) in [("a", "pw-a"), ("b", "pw-b"), ("c", "pw-c")] {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(format!("serveur-{name}.txt")), name).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let m = ServerManager::new(dir.path().to_path_buf());
+        let port = m.start_with(cfg(ServerKind::Ssh, root.path()), pw.into()).await.unwrap();
+        servers.push((m, port, root, dir));
+    }
+    let (pa, pb, pc) = (servers[0].1, servers[1].1, servers[2].1);
+    let known = tempfile::tempdir().unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let a2 = asked.clone();
+    let prompter: orbiterm_lib::ssh::HostKeyPrompter = Arc::new(move |q| {
+        a2.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(q.host, "127.0.0.1");
+        Box::pin(async { true })
+    });
+    let hop = |port: u16, pw: &str| JumpParams {
+        host: "127.0.0.1".into(),
+        port,
+        username: "orbi".into(),
+        credentials: Credentials::Password(pw.into()),
+    };
+    let params = |hops: Vec<JumpParams>, pw: &str| {
+        let mut p = ConnectParams::simple("127.0.0.1", pc, "orbi", Credentials::Password(pw.into()), known.path().join("known_hosts"));
+        p.jumps = hops;
+        p.mode = ShellMode::None;
+        p
+    };
+    let quiet = || -> (orbiterm_lib::ssh::DataSink, orbiterm_lib::ssh::CloseSink) { (Arc::new(|_| {}), Arc::new(|_| {})) };
+
+    // the whole chain: the files seen are the ones of C
+    let (d, c) = quiet();
+    let conn = SshConnection::connect(params(vec![hop(pa, "pw-a"), hop(pb, "pw-b")], "pw-c"), prompter.clone(), d, c)
+        .await
+        .expect("A → B → C");
+    let s = conn.sftp().await.unwrap();
+    let names: Vec<String> = s.read_dir("/").await.unwrap().map(|e| e.file_name()).collect();
+    assert_eq!(names, vec!["serveur-c.txt".to_string()], "{names:?}");
+    assert_eq!(asked.load(Ordering::SeqCst), 3, "one host key per server");
+    let log = |i: usize| {
+        let m = &servers[i].0;
+        async move {
+            m.status().await.into_iter().find(|s| s.config.kind == ServerKind::Ssh).unwrap().log.into_iter().map(|l| l.msg).collect::<Vec<_>>()
+        }
+    };
+    let (la, lb, lc) = (log(0).await, log(1).await, log(2).await);
+    assert!(la.iter().any(|l| l.ends_with(&format!("redirection vers 127.0.0.1:{pb}"))), "A relays to B: {la:?}");
+    assert!(!la.iter().any(|l| l.contains(&format!(":{pc}"))), "A never reaches C itself: {la:?}");
+    assert!(lb.iter().any(|l| l.ends_with(&format!("redirection vers 127.0.0.1:{pc}"))), "B relays to C: {lb:?}");
+    assert!(!lc.iter().any(|l| l.contains("redirection")), "C relays nothing: {lc:?}");
+    conn.disconnect().await;
+
+    // which hop refuses is reported: the first one, the second one, the target
+    let (d, c) = quiet();
+    let r = SshConnection::connect(params(vec![hop(pa, "faux"), hop(pb, "pw-b")], "pw-c"), prompter.clone(), d, c).await;
+    assert!(matches!(r, Err(AppError::JumpAuthFailed)), "{:?}", r.err());
+    let (d, c) = quiet();
+    let r = SshConnection::connect(params(vec![hop(pa, "pw-a"), hop(pb, "faux")], "pw-c"), prompter.clone(), d, c).await;
+    let e = r.err().expect("second hop refused");
+    assert!(matches!(e, AppError::HopAuthFailed(1)), "{e:?}");
+    assert_eq!(e.hop(), Some(1));
+    let json = serde_json::to_value(&e).unwrap();
+    assert_eq!((json["kind"].as_str(), json["hop"].as_u64()), (Some("jump_auth_failed"), Some(1)), "{json}");
+    let (d, c) = quiet();
+    let r = SshConnection::connect(params(vec![hop(pa, "pw-a"), hop(pb, "pw-b")], "faux"), prompter.clone(), d, c).await;
+    assert!(matches!(r, Err(AppError::AuthFailed)), "{:?}", r.err());
+
+    // no password known for the second hop (agent only, no key): it is asked for
+    let (d, c) = quiet();
+    let mut no_pw = hop(pb, "");
+    no_pw.credentials = Credentials::Agent;
+    let r = SshConnection::connect(params(vec![hop(pa, "pw-a"), no_pw], "pw-c"), prompter.clone(), d, c).await;
+    assert!(matches!(r, Err(AppError::NeedHopPassword(1))), "{:?}", r.err());
+
+    // a hop that cannot reach the next one: named in the message
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let (d, c) = quiet();
+    let r = SshConnection::connect(params(vec![hop(pa, "pw-a"), hop(closed, "x")], "pw-c"), prompter.clone(), d, c).await;
+    let msg = r.err().expect("unreachable second hop").to_string();
+    assert!(msg.contains("rebond n° 2") && msg.contains(&closed.to_string()), "{msg}");
+
+    // a longer chain through the same servers (A → B → A → B → C): hops are independent
+    let (d, c) = quiet();
+    let chain = vec![hop(pa, "pw-a"), hop(pb, "pw-b"), hop(pa, "pw-a"), hop(pb, "pw-b")];
+    let conn = SshConnection::connect(params(chain, "pw-c"), prompter, d, c).await.expect("four hops");
+    let s = conn.sftp().await.unwrap();
+    assert!(s.read_dir("/").await.unwrap().any(|e| e.file_name() == "serveur-c.txt"));
+    conn.disconnect().await;
+    for (m, ..) in &servers {
+        m.stop(ServerKind::Ssh).await;
+    }
+}

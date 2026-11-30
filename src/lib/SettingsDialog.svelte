@@ -440,6 +440,13 @@
         <label class="chk"><input type="checkbox" bind:checked={p.sshX11} /> Redirection X11</label>
         <label class="chk"><input type="checkbox" bind:checked={p.sshCompression} /> Compression</label>
       </fieldset>
+      <fieldset>
+        <legend>OpenSSH</legend>
+        <label class="chk">
+          <input type="checkbox" bind:checked={p.sshConfigLive} />
+          Afficher les hôtes de ~/.ssh/config dans l'arbre des sessions (lus en direct : une modification du fichier apparaît aussitôt)
+        </label>
+      </fieldset>
     {:else if tab === "x11"}
       <fieldset>
         <legend>Serveur X</legend>

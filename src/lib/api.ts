@@ -166,10 +166,17 @@ export interface AuthPrompt {
   prompts: { text: string; echo: boolean }[];
 }
 
+/** Folder of the session tree showing the hosts of ~/.ssh/config (read from the file, not saved). */
+export const LINKED_FOLDER = "f-sshcfg";
+/** Whether a session or folder id is one of ~/.ssh/config (read-only: changed in the file, or copied). */
+export const isLinked = (id: string) => id === LINKED_FOLDER || id.startsWith("sshcfg-");
+
 /** Error shape produced by the backend (AppError). */
 export interface ApiError {
   kind: string;
   message: string;
+  /** jump-host errors: index of the hop of the chain concerned (0 = the first one) */
+  hop?: number | null;
 }
 
 export function asApiError(e: unknown): ApiError {
@@ -314,6 +321,8 @@ export const api = {
     password?: string;
     passphrase?: string;
     jump_password?: string;
+    /** passwords of the jump hosts n° 2 and next of a chain, by index (1 = second hop) */
+    hop_passwords?: Record<number, string>;
     remember?: boolean;
     /** display scale of the window in % (RDP) */
     scale?: number;
@@ -339,7 +348,14 @@ export const api = {
   tunnelsList: () => invoke<TunnelStatus[]>("tunnels_list"),
   tunnelSave: (tunnel: Tunnel) => invoke<Tunnel>("tunnel_save", { tunnel }),
   tunnelDelete: (id: string) => invoke<void>("tunnel_delete", { id }),
-  tunnelStart: (args: { id: string; password?: string; passphrase?: string; jump_password?: string; remember?: boolean }) =>
+  tunnelStart: (args: {
+    id: string;
+    password?: string;
+    passphrase?: string;
+    jump_password?: string;
+    hop_passwords?: Record<number, string>;
+    remember?: boolean;
+  }) =>
     invoke<number>("tunnel_start", { args }),
   tunnelStop: (id: string) => invoke<void>("tunnel_stop", { id }),
 

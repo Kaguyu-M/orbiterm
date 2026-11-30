@@ -6,6 +6,7 @@
   import { app } from "./app.svelte";
   import { themeChoices } from "./termthemes";
   import { fontChoices } from "./fonts";
+  import { hopLabel, jumpError, jumpHops } from "./jumps";
   import { api, IS_WINDOWS, RDP_KEYS_DEFAULT, newForward, PROTOCOLS, protocol, viewOf, type Session } from "./api";
 
   let { session }: { session: Session } = $props();
@@ -112,6 +113,7 @@
     if (sshLike && s.auth === "key" && !s.key_path) return (error = "Choisis un fichier de clé privée.");
     if (s.kind === "browser" && !s.host) return (error = "Saisis l'adresse de la page (URL).");
     if (s.kind === "serial" && !x("serial_port")) return (error = "Choisis un port série.");
+    if (hasGateway && jumpError(s)) return (error = jumpError(s));
     if (!s.name.trim()) s.name = defaultName();
     app.saveSession(s, isNew);
   }
@@ -410,8 +412,16 @@
           <div class="net">
             <div class="sub"><Icon name="servers" size={14} /> Passerelle SSH (rebond / jump host)</div>
             <div class="line">
-              <label for="jh">Hôte</label>
-              <input id="jh" class="host" value={x("jump_host")} oninput={(e) => setX("jump_host", e.currentTarget.value)} placeholder="(aucune : connexion directe)" spellcheck="false" />
+              <label for="jh">Hôte(s)</label>
+              <input
+                id="jh"
+                class="host"
+                value={x("jump_host")}
+                oninput={(e) => setX("jump_host", e.currentTarget.value)}
+                placeholder="(aucune : connexion directe)"
+                title="Un rebond : bastion.exemple.org. Plusieurs, traversés dans l'ordre (comme ProxyJump) : admin@bastion:2222,interne"
+                spellcheck="false"
+              />
               <label for="ju">Utilisateur</label>
               <input id="ju" class="user" value={x("jump_user")} oninput={(e) => setX("jump_user", e.currentTarget.value)} placeholder={s.username || "(idem)"} spellcheck="false" />
               <label for="jp">Port</label>
@@ -422,6 +432,17 @@
               <input id="jk" class="host" value={x("jump_key")} oninput={(e) => setX("jump_key", e.currentTarget.value)} placeholder="(sinon : mot de passe demandé)" spellcheck="false" />
               <button type="button" onclick={pickJumpKey}>…</button>
             </div>
+            {#if jumpError(s)}
+              <p class="error jumps">{jumpError(s)}</p>
+            {:else if jumpHops(s).length > 1}
+              <p class="hint jumps">
+                {jumpHops(s).length} rebonds :
+                {jumpHops(s).map(hopLabel).join(" → ")} → {s.username ? s.username + "@" : ""}{s.host || "?"}.
+                Utilisateur, port et clé ci-dessus : pour les rebonds qui n'en précisent pas.
+              </p>
+            {:else}
+              <p class="hint jumps">Plusieurs rebonds : séparés par des virgules, dans l'ordre (comme ProxyJump), ex. admin@bastion:2222,interne</p>
+            {/if}
 
             {#if s.kind === "ssh"}
             <div class="sub"><Icon name="tunnel" size={14} /> Redirections de ports ouvertes avec la session</div>
@@ -629,6 +650,13 @@
   }
   .note {
     margin: 10px 0 0;
+  }
+  .jumps {
+    margin: 0;
+    font-size: 12px;
+  }
+  .hint.jumps {
+    opacity: 0.75;
   }
   .disp {
     flex: 1;

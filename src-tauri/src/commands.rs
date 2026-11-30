@@ -1,6 +1,6 @@
 //! Tauri commands = the API the UI calls with `invoke(...)`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,6 +54,22 @@ pub struct AppState {
     pub monitors: Mutex<HashMap<String, MonitorSlot>>,
     /// session logs, by connection id (lines rendered by the terminal tab)
     pub logs: std::sync::Mutex<HashMap<String, Arc<crate::termlog::TermLog>>>,
+    /// ~/.ssh/config as last read (its hosts are `store.linked`)
+    pub ssh_config: std::sync::Mutex<crate::ssh_config::SshConfig>,
+}
+
+/// The OpenSSH configuration shown in the session tree: ~/.ssh/config, or the file named by
+/// ORBITERM_SSH_CONFIG (tests; an empty value turns the live view off).
+pub fn ssh_config_path() -> Option<PathBuf> {
+    match std::env::var_os("ORBITERM_SSH_CONFIG") {
+        Some(p) if p.is_empty() => None,
+        Some(p) => Some(PathBuf::from(p)),
+        None => directories::BaseDirs::new().map(|d| d.home_dir().join(".ssh").join("config")),
+    }
+}
+
+fn home_dir() -> PathBuf {
+    directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf()).unwrap_or_default()
 }
 
 /// SSH access used to read the system information of an RDP host.
@@ -73,8 +89,14 @@ enum Files {
 
 impl AppState {
     pub fn new(config_dir: PathBuf) -> AppResult<Self> {
-        let store = Store::load(&config_dir)?;
+        let mut store = Store::load(&config_dir)?;
+        let ssh_config = match ssh_config_path() {
+            Some(p) => crate::ssh_config::SshConfig::load(&p, &home_dir()),
+            None => Default::default(),
+        };
+        store.linked = ssh_config.linked_sessions();
         Ok(Self {
+            ssh_config: std::sync::Mutex::new(ssh_config),
             servers: crate::servers::ServerManager::new(config_dir.clone()),
             config_dir,
             store: Mutex::new(store),
@@ -86,6 +108,24 @@ impl AppState {
             monitors: Mutex::new(HashMap::new()),
             logs: std::sync::Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Reads ~/.ssh/config again when it (or a file it includes) changed. True if the hosts
+    /// shown changed.
+    pub async fn refresh_ssh_config(&self) -> bool {
+        let Some(path) = ssh_config_path() else { return false };
+        let fresh = {
+            let mut cur = self.ssh_config.lock().unwrap_or_else(|e| e.into_inner());
+            if !cur.changed() {
+                return false;
+            }
+            *cur = crate::ssh_config::SshConfig::load(&path, &home_dir());
+            cur.linked_sessions()
+        };
+        let mut store = self.store.lock().await;
+        let changed = store.linked != fresh;
+        store.linked = fresh;
+        changed
     }
 
     async fn files(&self, id: &str) -> AppResult<Files> {
@@ -112,11 +152,26 @@ impl AppState {
 
 #[tauri::command]
 pub async fn sessions_load(state: State<'_, AppState>) -> AppResult<Store> {
-    Ok(state.store.lock().await.clone())
+    state.refresh_ssh_config().await;
+    Ok(state.store.lock().await.with_linked())
+}
+
+/// The hosts of ~/.ssh/config are read from the file: changed there, or copied.
+fn not_linked(id: &str, folder: &str) -> AppResult<()> {
+    if id.starts_with(crate::ssh_config::LINKED_PREFIX) || id == crate::ssh_config::LINKED_FOLDER {
+        return Err(AppError::Config(
+            "cet hôte vient de ~/.ssh/config : modifiez ce fichier, ou faites-en une copie dans vos sessions".into(),
+        ));
+    }
+    if folder == crate::ssh_config::LINKED_FOLDER {
+        return Err(AppError::Config("le dossier ~/.ssh/config ne montre que les hôtes de ce fichier".into()));
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn session_save(state: State<'_, AppState>, session: Session) -> AppResult<Session> {
+    not_linked(&session.id, &session.folder)?;
     let mut store = state.store.lock().await;
     let saved = store.upsert_session(session);
     if !saved.remember_password {
@@ -128,6 +183,7 @@ pub async fn session_save(state: State<'_, AppState>, session: Session) -> AppRe
 
 #[tauri::command]
 pub async fn session_delete(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    not_linked(&id, "")?;
     let mut store = state.store.lock().await;
     store.delete_session(&id);
     store.save(&state.config_dir)?;
@@ -137,6 +193,7 @@ pub async fn session_delete(state: State<'_, AppState>, id: String) -> AppResult
 
 #[tauri::command]
 pub async fn folder_save(state: State<'_, AppState>, folder: Folder) -> AppResult<Folder> {
+    not_linked(&folder.id, &folder.parent)?;
     let mut store = state.store.lock().await;
     let saved = store.upsert_folder(folder)?;
     store.save(&state.config_dir)?;
@@ -145,6 +202,7 @@ pub async fn folder_save(state: State<'_, AppState>, folder: Folder) -> AppResul
 
 #[tauri::command]
 pub async fn folder_delete(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    not_linked(&id, "")?;
     let mut store = state.store.lock().await;
     for sid in store.delete_folder(&id) {
         forget_session_secrets(&sid);
@@ -160,8 +218,11 @@ pub async fn password_forget(id: String) -> AppResult<()> {
 
 /// Removes every password a session may own in the keyring.
 fn forget_session_secrets(id: &str) {
-    for account in [id.to_string(), jump_account(id), vnc_account(id), rd_gateway_account(id)] {
+    for account in [id.to_string(), vnc_account(id), rd_gateway_account(id)] {
         let _ = secrets::delete_password(&account);
+    }
+    for i in 0..crate::jumpchain::MAX_HOPS {
+        let _ = secrets::delete_password(&crate::jumpchain::hop_account(id, i));
     }
 }
 
@@ -183,15 +244,19 @@ pub struct SavedSecret {
 /// Every keyring account Orbiterm may use, whether a password is stored there or not.
 fn secret_candidates(store: &Store) -> Vec<SavedSecret> {
     let mut out = Vec::new();
-    for s in &store.sessions {
+    for s in store.sessions.iter().chain(&store.linked) {
         let mut push = |account: String, role: &str, user: &str, host: String| {
             out.push(SavedSecret { account, role: role.into(), name: s.name.clone(), kind: s.kind.clone(), user: user.into(), host })
         };
         push(s.id.clone(), "session", &s.username, format!("{}:{}", s.host, s.port));
-        let jump = s.opt("jump_host").trim().to_string();
-        if !jump.is_empty() {
-            let user = s.opt("jump_user").trim();
-            push(jump_account(&s.id), "jump", if user.is_empty() { &s.username } else { user }, jump);
+        let user = s.opt("jump_user").trim();
+        let user = if user.is_empty() { s.username.trim() } else { user };
+        let port = s.opt("jump_port").trim().parse().unwrap_or(22);
+        if let Ok(hops) = crate::jumpchain::parse(s.opt("jump_host"), user, port) {
+            for (i, hop) in hops.iter().enumerate() {
+                let host = if hop.port == 22 { hop.host.clone() } else { format!("{}:{}", hop.host, hop.port) };
+                push(crate::jumpchain::hop_account(&s.id, i), "jump", &hop.user, host);
+            }
         }
         if s.kind == "vnc" {
             push(vnc_account(&s.id), "vnc", "", format!("{}:{}", s.host, s.port));
@@ -278,8 +343,11 @@ pub async fn password_copy(state: State<'_, AppState>, from: String, to: String)
         secrets::set_password(&to, &pw)?;
         copied = true;
     }
-    if let Some(pw) = secrets::get_password(&jump_account(&from))? {
-        secrets::set_password(&jump_account(&to), &pw)?;
+    for i in 0..crate::jumpchain::MAX_HOPS {
+        let (a, b) = (crate::jumpchain::hop_account(&from, i), crate::jumpchain::hop_account(&to, i));
+        if let Some(pw) = secrets::get_password(&a)? {
+            secrets::set_password(&b, &pw)?;
+        }
     }
     Ok(copied)
 }
@@ -367,9 +435,24 @@ pub struct OpenArgs {
     #[serde(default)]
     pub remember: bool,
     pub jump_password: Option<String>,
+    /// passwords of the jump hosts n° 2 and next of a chain (key: index, 1 = second hop)
+    #[serde(default)]
+    pub hop_passwords: BTreeMap<usize, String>,
     /// display scale of the window in % (RDP: sent to the server)
     #[serde(default)]
     pub scale: Option<u32>,
+}
+
+impl OpenArgs {
+    fn ssh_secrets(&self) -> SshSecrets {
+        SshSecrets {
+            password: self.password.clone(),
+            passphrase: self.passphrase.clone(),
+            jump_password: self.jump_password.clone(),
+            hop_passwords: self.hop_passwords.clone(),
+            remember: self.remember,
+        }
+    }
 }
 
 fn make_prompter(app: AppHandle, waiters: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>) -> HostKeyPrompter {
@@ -551,15 +634,81 @@ fn pty_spec(session: &Session, cols: u32, rows: u32) -> AppResult<PtySpawn> {
 }
 
 /// Secrets typed by the user for an SSH connection.
+#[derive(Default)]
 pub struct SshSecrets {
     pub password: Option<String>,
     pub passphrase: Option<String>,
+    /// first jump host of the chain
     pub jump_password: Option<String>,
+    /// jump hosts n° 2 and next of a chain, by index (1 = second hop)
+    pub hop_passwords: BTreeMap<usize, String>,
     pub remember: bool,
 }
 
-fn jump_account(session_id: &str) -> String {
-    format!("{session_id}#jump")
+impl SshSecrets {
+    /// Password typed for hop `i` of the jump chain.
+    fn hop_password(&self, i: usize) -> Option<String> {
+        if i == 0 { self.jump_password.clone() } else { self.hop_passwords.get(&i).cloned() }
+    }
+}
+
+/// The jump hosts of `session` (extra `jump_host`, a ProxyJump-like chain) with the
+/// credentials of each one: the gateway key, or a password typed / from the keyring, or
+/// the keys of the SSH agents. Asks (NeedJumpPassword / NeedHopPassword) for the first
+/// hop without any of them.
+async fn jump_chain(session: &Session, secrets_in: &SshSecrets, use_agent: bool) -> AppResult<Vec<JumpParams>> {
+    let user = session.opt("jump_user").trim();
+    let default_user = if user.is_empty() { session.username.trim() } else { user };
+    let default_port = session.opt("jump_port").trim().parse().unwrap_or(22);
+    let hops = crate::jumpchain::parse(session.opt("jump_host"), default_user, default_port)?;
+    let saved = !session.id.is_empty() && session.remember_password;
+    let key = session.opt("jump_key").trim();
+    let mut out = Vec::with_capacity(hops.len());
+    for (i, hop) in hops.into_iter().enumerate() {
+        let credentials = if !key.is_empty() {
+            Credentials::Key { path: PathBuf::from(key), passphrase: None }
+        } else {
+            match secrets_in.hop_password(i) {
+                Some(p) => Credentials::Password(p),
+                None => match saved.then(|| secrets::saved_password(&crate::jumpchain::hop_account(&session.id, i))).flatten() {
+                    Some(p) => Credentials::Password(p),
+                    // the keys of the SSH agents may be enough (asked otherwise)
+                    None if use_agent && crate::agent::has_keys().await => Credentials::Agent,
+                    None => return Err(AppError::need_hop_password(i)),
+                },
+            }
+        };
+        out.push(JumpParams { host: hop.host, port: hop.port, username: hop.user, credentials });
+    }
+    Ok(out)
+}
+
+/// After a connection through jump hosts: keeps the typed hop passwords when asked to, and
+/// turns the refusal of a stored one into a new question.
+fn jump_outcome<T>(session: &Session, secrets_in: &SshSecrets, hops: usize, r: AppResult<T>) -> AppResult<T> {
+    match r {
+        Ok(v) => {
+            if !session.id.is_empty() && session.remember_password && secrets_in.remember {
+                for i in 0..hops {
+                    if let Some(pw) = secrets_in.hop_password(i)
+                        && let Err(e) = secrets::set_password(&crate::jumpchain::hop_account(&session.id, i), &pw)
+                    {
+                        log::warn!("keyring: {e}");
+                    }
+                }
+            }
+            Ok(v)
+        }
+        // a stored password that no longer works must be asked again
+        Err(e)
+            if e.kind() == "jump_auth_failed"
+                && e.hop().is_some_and(|i| secrets_in.hop_password(i).is_none())
+                && session.opt("jump_key").trim().is_empty() =>
+        {
+            Err(AppError::need_hop_password(e.hop().unwrap_or(0)))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 pub fn forward_label(f: &Forward, port: u16) -> String {
@@ -611,33 +760,9 @@ async fn open_ssh(
         }
     };
 
-    // jump host (gateway): key file, or password (typed / keyring)
-    let jump_host = session.opt("jump_host").trim().to_string();
-    let jump = if jump_host.is_empty() {
-        None
-    } else {
-        let key = session.opt("jump_key").trim();
-        let credentials = if !key.is_empty() {
-            Credentials::Key { path: PathBuf::from(key), passphrase: None }
-        } else {
-            match secrets_in.jump_password.clone() {
-                Some(p) => Credentials::Password(p),
-                None => match (saved && session.remember_password).then(|| secrets::saved_password(&jump_account(&session.id))).flatten() {
-                    Some(p) => Credentials::Password(p),
-                    // the keys of the SSH agents may be enough (NeedJumpPassword otherwise)
-                    None if use_agent && crate::agent::has_keys().await => Credentials::Agent,
-                    None => return Err(AppError::NeedJumpPassword),
-                },
-            }
-        };
-        let user = session.opt("jump_user").trim();
-        Some(JumpParams {
-            host: jump_host,
-            port: session.opt("jump_port").trim().parse().unwrap_or(22),
-            username: if user.is_empty() { session.username.clone() } else { user.to_string() },
-            credentials,
-        })
-    };
+    // jump hosts (gateway, or a chain of them): key file, or passwords (typed / keyring)
+    let jumps = jump_chain(session, secrets_in, use_agent).await?;
+    let hops = jumps.len();
 
     let x11_display = if session.opt_bool("x11") { Some(x11::local_display(session.opt("x11_display"))) } else { None };
     let params = ConnectParams {
@@ -648,7 +773,7 @@ async fn open_ssh(
         cols,
         rows,
         known_hosts: state.config_dir.join("known_hosts"),
-        jump,
+        jumps,
         mode,
         x11_display,
         compression: session.opt_bool("compression"),
@@ -662,20 +787,15 @@ async fn open_ssh(
         auth_prompter: Some(make_auth_prompter(app.clone(), state.auth_waiters.clone())),
     };
     let prompter = make_prompter(app.clone(), state.hostkey_waiters.clone());
-    match SshConnection::connect(params, prompter, on_data, on_close).await {
+    let r = match SshConnection::connect(params, prompter, on_data, on_close).await {
         Ok(c) => {
-            let store = saved && session.remember_password && secrets_in.remember;
-            if store {
-                if let Some(pw) = &secrets_in.password
-                    && let Err(e) = secrets::set_password(&session.id, pw)
-                {
-                    log::warn!("keyring: {e}");
-                }
-                if let Some(pw) = &secrets_in.jump_password
-                    && let Err(e) = secrets::set_password(&jump_account(&session.id), pw)
-                {
-                    log::warn!("keyring: {e}");
-                }
+            if saved
+                && session.remember_password
+                && secrets_in.remember
+                && let Some(pw) = &secrets_in.password
+                && let Err(e) = secrets::set_password(&session.id, pw)
+            {
+                log::warn!("keyring: {e}");
             }
             Ok(c)
         }
@@ -683,11 +803,9 @@ async fn open_ssh(
         Err(AppError::AuthFailed) if secrets_in.password.is_none() && session.auth == AuthMethod::Password => {
             Err(AppError::NeedPassword)
         }
-        Err(AppError::JumpAuthFailed) if secrets_in.jump_password.is_none() && session.opt("jump_key").is_empty() => {
-            Err(AppError::NeedJumpPassword)
-        }
         Err(e) => Err(e),
-    }
+    };
+    jump_outcome(session, secrets_in, hops, r)
 }
 
 /// Opens a terminal tab for any session kind. Returns the connection id.
@@ -699,43 +817,42 @@ async fn via_gateway(
     session: &Session,
     secrets_in: &SshSecrets,
 ) -> AppResult<(String, u16, Option<Arc<SshConnection>>)> {
-    let gw = session.opt("jump_host").trim();
-    if gw.is_empty() {
+    if session.opt("jump_host").trim().is_empty() {
         return Ok((session.host.clone(), session.port, None));
     }
-    let key = session.opt("jump_key").trim();
-    let user = session.opt("jump_user").trim();
-    let gateway = Session {
-        // the gateway password lives under the "{id}#jump" keyring account
-        id: if session.id.is_empty() { String::new() } else { jump_account(&session.id) },
-        name: format!("{} (passerelle)", session.name),
-        folder: String::new(),
-        kind: "ssh".into(),
-        host: gw.to_string(),
-        port: session.opt("jump_port").trim().parse().unwrap_or(22),
-        username: if user.is_empty() { session.username.clone() } else { user.to_string() },
-        auth: if key.is_empty() { AuthMethod::Password } else { AuthMethod::Key },
-        key_path: key.to_string(),
-        remember_password: session.remember_password,
-        sftp_enabled: false,
-        terminal: Default::default(),
-        extra: Default::default(),
-        forwards: vec![],
+    // the last jump host of the chain is the SSH server that opens the tunnel; the ones
+    // before it are crossed to reach it
+    let mut jumps = jump_chain(session, secrets_in, session.opt_bool("ssh_agent")).await?;
+    let hops = jumps.len();
+    let gw = jumps.pop().ok_or_else(|| AppError::Config("rebond SSH vide".into()))?;
+    let last = hops - 1;
+    let params = ConnectParams {
+        host: gw.host,
+        port: gw.port,
+        username: gw.username,
+        credentials: gw.credentials,
+        cols: 80,
+        rows: 24,
+        known_hosts: state.config_dir.join("known_hosts"),
+        jumps,
+        mode: ShellMode::None,
+        x11_display: None,
+        compression: false,
+        keepalive: session.opt("keepalive").trim().parse().unwrap_or(30),
+        agent: session.opt_bool("ssh_agent"),
+        agent_forward: false,
+        banner: None,
+        fetch: false,
+        auth_prompter: Some(make_auth_prompter(app.clone(), state.auth_waiters.clone())),
     };
-    let creds = SshSecrets {
-        password: secrets_in.jump_password.clone(),
-        passphrase: None,
-        jump_password: None,
-        remember: secrets_in.remember,
-    };
-    let quiet_data: DataSink = Arc::new(|_| {});
-    let quiet_close: CloseSink = Arc::new(|_| {});
-    let c = match open_ssh(app, state, &gateway, &creds, ShellMode::None, 80, 24, quiet_data, quiet_close).await {
-        Ok(c) => c,
-        Err(AppError::NeedPassword) => return Err(AppError::NeedJumpPassword),
-        Err(AppError::AuthFailed) => return Err(AppError::JumpAuthFailed),
-        Err(e) => return Err(e),
-    };
+    let prompter = make_prompter(app.clone(), state.hostkey_waiters.clone());
+    let r = SshConnection::connect(params, prompter, Arc::new(|_| {}), Arc::new(|_| {})).await.map_err(|e| match e {
+        // the gateway is the last hop of the chain
+        AppError::NeedPassword => AppError::need_hop_password(last),
+        AppError::AuthFailed => AppError::hop_auth_failed(last),
+        e => e,
+    });
+    let c = jump_outcome(session, secrets_in, hops, r)?;
     let tunnel = Forward {
         kind: ForwardKind::Local,
         bind_host: "127.0.0.1".into(),
@@ -840,12 +957,7 @@ pub async fn term_open(app: AppHandle, state: State<'_, AppState>, args: OpenArg
                 "" => ShellMode::Shell,
                 cmd => ShellMode::Command(cmd.to_string()),
             };
-            let creds = SshSecrets {
-                password: args.password.clone(),
-                passphrase: args.passphrase.clone(),
-                jump_password: args.jump_password.clone(),
-                remember: args.remember,
-            };
+            let creds = args.ssh_secrets();
             let c = open_ssh(&app, &state, &session, &creds, mode, args.cols, args.rows, on_data.clone(), on_close).await?;
             // session tunnels: a failing one is reported in the terminal, not fatal
             for f in &session.forwards {
@@ -858,12 +970,7 @@ pub async fn term_open(app: AppHandle, state: State<'_, AppState>, args: OpenArg
         }
         "sftp" => {
             // file browser only: SSH connection without a shell
-            let creds = SshSecrets {
-                password: args.password.clone(),
-                passphrase: args.passphrase.clone(),
-                jump_password: args.jump_password.clone(),
-                remember: args.remember,
-            };
+            let creds = args.ssh_secrets();
             Conn::Ssh(open_ssh(&app, &state, &session, &creds, ShellMode::None, 80, 24, on_data, on_close).await?)
         }
         "ftp" => {
@@ -887,7 +994,7 @@ pub async fn term_open(app: AppHandle, state: State<'_, AppState>, args: OpenArg
             Conn::Ftp(Arc::new(c))
         }
         "rdp" => {
-            let creds = SshSecrets { password: None, passphrase: None, jump_password: args.jump_password.clone(), remember: args.remember };
+            let creds = SshSecrets { password: None, passphrase: None, ..args.ssh_secrets() };
             let (host, port, gateway) = via_gateway(&app, &state, &session, &creds).await?;
             let opts = RdpOptions::from_session(&session);
             let external = session.opt("rdp_client") == "mstsc";
@@ -996,7 +1103,7 @@ pub async fn term_open(app: AppHandle, state: State<'_, AppState>, args: OpenArg
             conn
         }
         "vnc" => {
-            let creds = SshSecrets { password: None, passphrase: None, jump_password: args.jump_password.clone(), remember: args.remember };
+            let creds = SshSecrets { password: None, passphrase: None, ..args.ssh_secrets() };
             let (host, port, gateway) = via_gateway(&app, &state, &session, &creds).await?;
             let bridge = match VncBridge::start(host, port, on_close).await {
                 Ok(b) => b,
@@ -2008,6 +2115,8 @@ pub struct TunnelStartArgs {
     pub passphrase: Option<String>,
     pub jump_password: Option<String>,
     #[serde(default)]
+    pub hop_passwords: BTreeMap<usize, String>,
+    #[serde(default)]
     pub remember: bool,
 }
 
@@ -2031,6 +2140,7 @@ pub async fn tunnel_start(app: AppHandle, state: State<'_, AppState>, args: Tunn
         password: args.password,
         passphrase: args.passphrase,
         jump_password: args.jump_password,
+        hop_passwords: args.hop_passwords,
         remember: args.remember,
     };
     let quiet_data: DataSink = Arc::new(|_| {});

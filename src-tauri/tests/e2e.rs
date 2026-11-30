@@ -330,12 +330,12 @@ async fn jump_host_then_target() {
     let asked = Arc::new(AtomicUsize::new(0));
     let mut p = params(&f, server::PASSWORD);
     // the same test server is used as gateway and as target (reached through the gateway)
-    p.jump = Some(JumpParams {
+    p.jumps = vec![JumpParams {
         host: "127.0.0.1".into(),
         port: f.port,
         username: server::USER.into(),
         credentials: Credentials::Password(server::PASSWORD.into()),
-    });
+    }];
     let out: Output = Default::default();
     let o = out.clone();
     let conn = SshConnection::connect(p, prompter(true, asked.clone()), Arc::new(move |b| o.lock().unwrap().extend(b)), Arc::new(|_| {}))
@@ -350,12 +350,12 @@ async fn jump_host_then_target() {
 
     // wrong gateway password -> JumpAuthFailed
     let mut p = params(&f, server::PASSWORD);
-    p.jump = Some(JumpParams {
+    p.jumps = vec![JumpParams {
         host: "127.0.0.1".into(),
         port: f.port,
         username: server::USER.into(),
         credentials: Credentials::Password("mauvais".into()),
-    });
+    }];
     let r = SshConnection::connect(p, prompter(true, asked), Arc::new(|_| {}), Arc::new(|_| {})).await;
     assert!(matches!(r, Err(AppError::JumpAuthFailed)), "got {:?}", r.err());
 }

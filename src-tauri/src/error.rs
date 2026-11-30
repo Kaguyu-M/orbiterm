@@ -17,6 +17,11 @@ pub enum AppError {
     NeedJumpPassword,
     #[error("Authentification refusée par le rebond SSH")]
     JumpAuthFailed,
+    /// password of the rebound n° index + 1 of a chain (0 is NeedJumpPassword)
+    #[error("Mot de passe du rebond SSH n° {} requis", .0 + 1)]
+    NeedHopPassword(usize),
+    #[error("Authentification refusée par le rebond SSH n° {}", .0 + 1)]
+    HopAuthFailed(usize),
     #[error("Clé d'hôte refusée")]
     HostKeyRejected,
     #[error("Délai de connexion dépassé")]
@@ -49,6 +54,8 @@ impl AppError {
             AppError::AuthFailed => "auth_failed",
             AppError::NeedJumpPassword => "need_jump_password",
             AppError::JumpAuthFailed => "jump_auth_failed",
+            AppError::NeedHopPassword(_) => "need_jump_password",
+            AppError::HopAuthFailed(_) => "jump_auth_failed",
             AppError::HostKeyRejected => "hostkey_rejected",
             AppError::Timeout => "timeout",
             AppError::NotFound(_) => "not_found",
@@ -62,14 +69,33 @@ impl AppError {
             AppError::Io(_) => "io",
         }
     }
+
+    /// Index of the rebound concerned by a jump-host error, in the chain (0 = the first one).
+    pub fn hop(&self) -> Option<usize> {
+        match self {
+            AppError::NeedJumpPassword | AppError::JumpAuthFailed => Some(0),
+            AppError::NeedHopPassword(i) | AppError::HopAuthFailed(i) => Some(*i),
+            _ => None,
+        }
+    }
+
+    /// The jump-host error of the rebound `hop` (password refused / missing).
+    pub fn need_hop_password(hop: usize) -> AppError {
+        if hop == 0 { AppError::NeedJumpPassword } else { AppError::NeedHopPassword(hop) }
+    }
+    pub fn hop_auth_failed(hop: usize) -> AppError {
+        if hop == 0 { AppError::JumpAuthFailed } else { AppError::HopAuthFailed(hop) }
+    }
 }
 
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut st = s.serialize_struct("AppError", 2)?;
+        let mut st = s.serialize_struct("AppError", 3)?;
         st.serialize_field("kind", self.kind())?;
         st.serialize_field("message", &self.to_string())?;
+        // which rebound of a chain is concerned (jump-host errors only)
+        st.serialize_field("hop", &self.hop())?;
         st.end()
     }
 }
