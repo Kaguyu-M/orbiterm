@@ -6,8 +6,8 @@ pub struct BannerInfo {
     pub user: String,
     pub host: String,
     pub port: u16,
-    /// "user@gateway" when the session goes through a jump host
-    pub jump: Option<String>,
+    /// labels of the jump hosts crossed, in order ("user@gateway[:port]"); empty = direct
+    pub jumps: Vec<String>,
     pub compression: bool,
     pub sftp_browser: bool,
     pub agent_forward: bool,
@@ -82,9 +82,17 @@ pub fn render(info: &BannerInfo, x11: X11State) -> String {
     };
     let target = fit(&target, WIDTH - 22);
     row(&mut out, &format!("{ARROW}⮞{RESET} Session SSH vers {TITLE}{target}{RESET}"), &format!("⮞ Session SSH vers {target}"));
-    match &info.jump {
-        None => item(&mut out, "SSH direct", true, ""),
-        Some(j) => item(&mut out, "Rebond SSH", true, &format!("via {j}")),
+    match info.jumps.as_slice() {
+        [] => item(&mut out, "SSH direct", true, ""),
+        [j] => item(&mut out, "Rebond SSH", true, &format!("via {j}")),
+        hops => {
+            // a chain: one line per hop, in the order they are crossed, never cut short
+            item(&mut out, "Rebonds SSH", true, &format!("{} rebonds", hops.len()));
+            for (i, h) in hops.iter().enumerate() {
+                let line = format!("      {}. {}", i + 1, fit(h, WIDTH - 12));
+                row(&mut out, &format!("{SOFT}{line}{RESET}"), &line);
+            }
+        }
     }
     item(&mut out, "Compression SSH", info.compression, "");
     item(&mut out, "Navigateur SFTP", info.sftp_browser, "");
@@ -133,7 +141,7 @@ mod tests {
             user: "root".into(),
             host: "un-serveur-avec-un-nom-vraiment-tres-tres-long.exemple.interne.lan".into(),
             port: 2222,
-            jump: Some("admin@passerelle-avec-un-nom-assez-long.exemple.org".into()),
+            jumps: vec!["admin@passerelle-avec-un-nom-assez-long.exemple.org".into()],
             compression: true,
             sftp_browser: true,
             agent_forward: false,
@@ -154,7 +162,7 @@ mod tests {
             user: "root".into(),
             host: "192.168.0.205".into(),
             port: 22,
-            jump: None,
+            jumps: vec![],
             compression: false,
             sftp_browser: true,
             agent_forward: false,
@@ -165,5 +173,33 @@ mod tests {
         assert!(text.contains("• Compression SSH   :  ✗"));
         assert!(text.contains("• Redirection X11   :  ✗  (refusée par le serveur)"));
         assert!(text.contains(&format!("Orbiterm v{}", env!("CARGO_PKG_VERSION"))));
+    }
+
+    #[test]
+    fn a_chain_lists_every_hop() {
+        let long = "operateur@bastion-de-secours-numero-deux.datacenter-paris.exemple.org:2222";
+        let info = BannerInfo {
+            user: "root".into(),
+            host: "cible".into(),
+            port: 22,
+            jumps: vec!["admin@bastion:2222".into(), "interne".into(), long.into()],
+            compression: false,
+            sftp_browser: false,
+            agent_forward: false,
+        };
+        let text = strip(&render(&info, X11State::Off));
+        let lines: Vec<&str> = text.split("\r\n").filter(|l| !l.is_empty()).collect();
+        assert_eq!(lines.len(), 13 + 3);
+        for l in &lines {
+            assert_eq!(l.chars().count(), WIDTH + 2, "{l:?}");
+        }
+        assert!(text.contains("• Rebonds SSH       :  ✓  (3 rebonds)"));
+        let a = text.find("1. admin@bastion:2222").unwrap();
+        let b = text.find("2. interne").unwrap();
+        let c = text.find("3. operateur@bastion-de-secours").unwrap();
+        assert!(a < b && b < c);
+        // a single hop keeps the short form
+        let one = BannerInfo { jumps: vec!["admin@bastion".into()], ..info };
+        assert!(strip(&render(&one, X11State::Off)).contains("• Rebond SSH        :  ✓  (via admin@bastion)"));
     }
 }

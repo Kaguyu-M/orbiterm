@@ -742,6 +742,11 @@ async fn open_ssh(
     let saved = !session.id.is_empty();
     // global settings injected by the UI
     let use_agent = session.opt_bool("ssh_agent");
+    // jump hosts (gateway, or a chain of them): key file, or passwords (typed / keyring).
+    // Asked before the target's password: in the order the connection needs them.
+    let jumps = jump_chain(session, secrets_in, use_agent).await?;
+    let hops = jumps.len();
+
     let credentials = match session.auth {
         AuthMethod::Password => match secrets_in.password.clone() {
             Some(p) => Credentials::Password(p),
@@ -759,10 +764,6 @@ async fn open_ssh(
             Credentials::Key { path: PathBuf::from(&session.key_path), passphrase: secrets_in.passphrase.clone() }
         }
     };
-
-    // jump hosts (gateway, or a chain of them): key file, or passwords (typed / keyring)
-    let jumps = jump_chain(session, secrets_in, use_agent).await?;
-    let hops = jumps.len();
 
     let x11_display = if session.opt_bool("x11") { Some(x11::local_display(session.opt("x11_display"))) } else { None };
     let params = ConnectParams {

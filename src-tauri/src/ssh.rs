@@ -544,13 +544,11 @@ impl SshConnection {
             user: p.username.clone(),
             host: p.host.clone(),
             port: p.port,
-            jump: (!p.jumps.is_empty()).then(|| {
-                p.jumps
-                    .iter()
-                    .map(|j| crate::jumpchain::Hop { user: j.username.clone(), host: j.host.clone(), port: j.port }.label())
-                    .collect::<Vec<_>>()
-                    .join(" → ")
-            }),
+            jumps: p
+                .jumps
+                .iter()
+                .map(|j| crate::jumpchain::Hop { user: j.username.clone(), host: j.host.clone(), port: j.port }.label())
+                .collect(),
             compression: p.compression,
             sftp_browser,
             agent_forward: p.agent_forward,
