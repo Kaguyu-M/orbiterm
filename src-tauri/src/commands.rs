@@ -666,7 +666,7 @@ async fn jump_chain(session: &Session, secrets_in: &SshSecrets, use_agent: bool)
     let mut out = Vec::with_capacity(hops.len());
     for (i, hop) in hops.into_iter().enumerate() {
         let credentials = if !key.is_empty() {
-            Credentials::Key { path: PathBuf::from(key), passphrase: None }
+            Credentials::Key { path: PathBuf::from(key), passphrase: None, cert: None }
         } else {
             match secrets_in.hop_password(i) {
                 Some(p) => Credentials::Password(p),
@@ -761,7 +761,12 @@ async fn open_ssh(
             if session.key_path.trim().is_empty() {
                 return Err(AppError::Config("aucune clé privée sélectionnée".into()));
             }
-            Credentials::Key { path: PathBuf::from(&session.key_path), passphrase: secrets_in.passphrase.clone() }
+            let cert = session.opt("ssh_cert").trim();
+            Credentials::Key {
+                path: PathBuf::from(&session.key_path),
+                passphrase: secrets_in.passphrase.clone(),
+                cert: (!cert.is_empty()).then(|| PathBuf::from(cert)),
+            }
         }
     };
 

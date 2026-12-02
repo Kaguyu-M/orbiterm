@@ -71,6 +71,10 @@
     const f = await open({ multiple: false, directory: false, title: "Clé privée SSH" });
     if (typeof f === "string") s.key_path = f;
   }
+  async function pickCert() {
+    const f = await open({ multiple: false, directory: false, title: "Certificat OpenSSH (…-cert.pub)", filters: [{ name: "Certificat OpenSSH", extensions: ["pub"] }] });
+    if (typeof f === "string") setX("ssh_cert", f);
+  }
   async function pickJumpKey() {
     const f = await open({ multiple: false, directory: false, title: "Clé privée du rebond SSH" });
     if (typeof f === "string") setX("jump_key", f);
@@ -214,8 +218,13 @@
             {:else}
               <label for="key" class="lbl">Clé privée</label>
               <div class="row">
-                <input id="key" bind:value={s.key_path} placeholder="~/.ssh/id_ed25519" spellcheck="false" />
+                <input id="key" bind:value={s.key_path} placeholder="~/.ssh/id_ed25519" spellcheck="false" title="Clé OpenSSH, PEM ou PuTTY ; une clé de sécurité FIDO2 (ed25519-sk, ecdsa-sk) aussi : Windows demandera de la toucher" />
                 <button type="button" onclick={pickKey}>…</button>
+              </div>
+              <label for="cert" class="lbl">Certificat</label>
+              <div class="row">
+                <input id="cert" value={x("ssh_cert")} oninput={(e) => setX("ssh_cert", e.currentTarget.value)} placeholder="(automatique : clé-cert.pub s’il existe)" spellcheck="false" title="Certificat OpenSSH signé par l’autorité du serveur (ssh-keygen -s). Vide : le fichier <clé>-cert.pub à côté de la clé, s’il existe." data-ssh-cert />
+                <button type="button" onclick={pickCert}>…</button>
               </div>
             {/if}
             {#if s.kind === "ssh"}

@@ -736,7 +736,7 @@ async fn ssh_server_public_key() {
             "127.0.0.1",
             port,
             user,
-            Credentials::Key { path, passphrase: pass.map(str::to_string) },
+            Credentials::Key { path, passphrase: pass.map(str::to_string), cert: None },
             known.clone(),
         );
         SshConnection::connect(p, Arc::new(|_| Box::pin(async { true })), Arc::new(|_| {}), Arc::new(|_| {}))

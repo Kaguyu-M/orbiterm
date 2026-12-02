@@ -12,14 +12,14 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
 use russh::client::{self, ChannelOpenHandle, Handle, Msg};
-use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, ssh_key::PublicKey};
+use russh::keys::{Certificate, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate, ssh_key::PublicKey};
 use russh::client::AuthResult;
 use russh::{Channel, ChannelMsg, ChannelOpenFailure, ChannelWriteHalf, Disconnect, MethodKind, MethodSet};
 use russh_sftp::client::SftpSession;
@@ -108,7 +108,9 @@ pub fn split_lost(reason: String) -> (bool, String) {
 
 pub enum Credentials {
     Password(String),
-    Key { path: PathBuf, passphrase: Option<String> },
+    /// private key file (OpenSSH, PEM, PuTTY; a FIDO2 security key too) and its OpenSSH
+    /// certificate: `cert` when given, else `<key>-cert.pub` next to the key when it exists
+    Key { path: PathBuf, passphrase: Option<String>, cert: Option<PathBuf> },
     /// only the keys of the SSH agents (no password known yet: NeedPassword when refused)
     Agent,
 }
@@ -900,7 +902,7 @@ async fn authenticate_inner(
             // "Password:" prompt, other questions (one-time code…) go to the user.
             keyboard_interactive(handle, user, Some(&password), ask).await
         }
-        Credentials::Key { path, passphrase } => {
+        Credentials::Key { path, passphrase, cert } => {
             // OpenSSH, PEM or PuTTY .ppk
             let key = match crate::keygen::load(&path, passphrase.as_deref()) {
                 Ok(k) => k,
@@ -912,15 +914,157 @@ async fn authenticate_inner(
                     return Err(AppError::Ssh(format!("clé {} : {}", path.display(), e.to_string().trim_start_matches("Configuration : "))));
                 }
             };
-            let hash = handle.best_supported_rsa_hash().await?.flatten();
-            match handle.authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash)).await? {
-                AuthResult::Success => Ok(()),
-                AuthResult::Failure { remaining_methods, partial_success: true } => {
-                    second_factor(handle, user, &remaining_methods, None, ask).await
-                }
-                AuthResult::Failure { .. } => Err(AppError::AuthFailed),
-            }
+            let cert = certificate_for(cert.as_deref(), &path, &key)?;
+            key_auth(handle, user, key, cert, ask).await
         }
+    }
+}
+
+/// The OpenSSH certificate to present with the key at `key_path`: `explicit`, else
+/// `<key>-cert.pub` (as `ssh` does) when that file exists.
+pub fn certificate_for(explicit: Option<&Path>, key_path: &Path, key: &PrivateKey) -> AppResult<Option<Certificate>> {
+    let path = match explicit {
+        Some(p) => p.to_path_buf(),
+        None => {
+            let auto = cert_path(key_path);
+            if !auto.is_file() {
+                return Ok(None);
+            }
+            auto
+        }
+    };
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| AppError::Config(format!("certificat {} : {e}", path.display())))?;
+    let cert = Certificate::from_openssh(text.trim())
+        .map_err(|e| AppError::Config(format!("certificat {} : {e}", path.display())))?;
+    if cert.public_key() != key.public_key().key_data() {
+        if explicit.is_none() {
+            // a stale -cert.pub left next to a regenerated key: ignored, as ssh does
+            log::warn!("certificat {} : ne correspond pas à la clé, ignoré", path.display());
+            return Ok(None);
+        }
+        return Err(AppError::Config(format!("le certificat {} ne correspond pas à la clé privée", path.display())));
+    }
+    Ok(Some(cert))
+}
+
+/// `id_ed25519` → `id_ed25519-cert.pub` (`cle.ppk` → `cle-cert.pub`).
+pub fn cert_path(key_path: &Path) -> PathBuf {
+    let base = match key_path.extension().and_then(|e| e.to_str()) {
+        Some(e) if e.eq_ignore_ascii_case("ppk") || e.eq_ignore_ascii_case("pem") => key_path.with_extension(""),
+        _ => key_path.to_path_buf(),
+    };
+    let mut name = base.file_name().unwrap_or_default().to_os_string();
+    name.push("-cert.pub");
+    base.with_file_name(name)
+}
+
+/// Why a certificate cannot be used now (expired, not yet valid), None when it can.
+pub fn certificate_problem(cert: &Certificate) -> Option<String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let date = |t: u64| {
+        chrono::DateTime::from_timestamp(t.min(i64::MAX as u64) as i64, 0)
+            .map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
+            .unwrap_or_default()
+    };
+    if now < cert.valid_after() {
+        return Some(format!("le certificat SSH n'est valable qu'à partir du {}", date(cert.valid_after())));
+    }
+    if now >= cert.valid_before() {
+        return Some(format!("le certificat SSH a expiré le {}", date(cert.valid_before())));
+    }
+    None
+}
+
+/// Signs with a key file: an ordinary key here, a FIDO2 security key by its authenticator (the
+/// deadline paused while the user touches it).
+struct KeySigner<'a> {
+    key: Arc<PrivateKey>,
+    sk: Option<Arc<crate::fido::SkKey>>,
+    waiting: &'a Waiting,
+    error: Option<String>,
+}
+
+impl russh::Signer for KeySigner<'_> {
+    type Error = russh::AgentAuthError;
+
+    async fn auth_sign(
+        &mut self,
+        _id: &russh::keys::agent::AgentIdentity,
+        hash: Option<russh::keys::HashAlg>,
+        mut to_sign: Vec<u8>,
+    ) -> Result<Vec<u8>, Self::Error> {
+        use russh::keys::ssh_encoding::Encode;
+        let Some(key) = self.sk.clone() else {
+            let blob = crate::agent::sign(&self.key, hash, &to_sign).map_err(|e| {
+                self.error = Some(e.to_string());
+                russh::keys::Error::AgentFailure
+            })?;
+            (blob.len() as u32).encode(&mut to_sign).map_err(russh::keys::Error::from)?;
+            to_sign.extend_from_slice(&blob);
+            return Ok(to_sign);
+        };
+        let data = to_sign.clone();
+        self.waiting.asking.store(true, std::sync::atomic::Ordering::SeqCst);
+        let r = tokio::task::spawn_blocking(move || crate::fido::sign(&key, &data)).await;
+        *self.waiting.since.lock().unwrap_or_else(|e| e.into_inner()) = std::time::Instant::now();
+        self.waiting.asking.store(false, std::sync::atomic::Ordering::SeqCst);
+        let blob = match r {
+            Ok(Ok(b)) => b,
+            Ok(Err(e)) => {
+                self.error = Some(e.to_string());
+                return Err(russh::keys::Error::AgentFailure.into());
+            }
+            Err(_) => return Err(russh::keys::Error::AgentFailure.into()),
+        };
+        (blob.len() as u32).encode(&mut to_sign).map_err(russh::keys::Error::from)?;
+        to_sign.extend_from_slice(&blob);
+        Ok(to_sign)
+    }
+}
+
+/// Public key authentication with a key file: with its certificate first when there is one,
+/// then the bare key (a server that does not trust the CA may still list the key).
+async fn key_auth(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+    key: PrivateKey,
+    cert: Option<Certificate>,
+    ask: &Asker<'_>,
+) -> AppResult<()> {
+    let sk = crate::fido::SkKey::from_private(&key).map(Arc::new);
+    let key = Arc::new(key);
+    let mut signer = KeySigner { key: key.clone(), sk: sk.clone(), waiting: ask.waiting, error: None };
+    let sk_err = |t: &KeySigner, e: russh::AgentAuthError| match t.error.clone() {
+        Some(m) => AppError::Ssh(m),
+        None => AppError::Ssh(e.to_string()),
+    };
+    let rsa = matches!(key.algorithm(), russh::keys::Algorithm::Rsa { .. });
+    let hash = if rsa { handle.best_supported_rsa_hash().await?.flatten() } else { None };
+    let mut cert_problem = None;
+    if let Some(cert) = cert {
+        cert_problem = certificate_problem(&cert);
+        // rsa-sha2-256/512-cert when the key is RSA (OpenSSH refuses the SHA-1 "ssh-rsa-cert")
+        let r = handle.authenticate_certificate_with(user, cert, hash, &mut signer).await;
+        match r.map_err(|e| sk_err(&signer, e))? {
+            AuthResult::Success => return Ok(()),
+            AuthResult::Failure { remaining_methods, partial_success: true } => {
+                return second_factor(handle, user, &remaining_methods, None, ask).await;
+            }
+            AuthResult::Failure { .. } => {}
+        }
+    }
+    let r = match sk {
+        Some(_) => handle.authenticate_publickey_with(user, key.public_key().clone(), None, &mut signer).await.map_err(|e| sk_err(&signer, e))?,
+        None => handle.authenticate_publickey(user, PrivateKeyWithHashAlg::new(key, hash)).await?,
+    };
+    match r {
+        AuthResult::Success => Ok(()),
+        AuthResult::Failure { remaining_methods, partial_success: true } => second_factor(handle, user, &remaining_methods, None, ask).await,
+        AuthResult::Failure { .. } => Err(match cert_problem {
+            Some(m) => AppError::Ssh(format!("authentification refusée : {m}")),
+            None => AppError::AuthFailed,
+        }),
     }
 }
 

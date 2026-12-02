@@ -418,7 +418,7 @@
             <tbody>
               {#each agent.keys as k (k.fingerprint)}
                 <tr data-agent-key={k.comment}>
-                  <td title={k.fingerprint}><b>{k.comment || "(sans commentaire)"}</b><br /><span class="mono">{k.algorithm} · {k.fingerprint.slice(0, 22)}…</span></td>
+                  <td title={k.fingerprint}><b>{k.comment || "(sans commentaire)"}</b><br /><span class="mono">{k.algorithm} · {k.fingerprint.slice(0, 22)}…</span>{#if k.security_key}<br /><span class="muted" data-agent-sk>clé de sécurité FIDO2 : à toucher à chaque connexion</span>{/if}{#if k.certificate}<br /><span class="muted" data-agent-cert>{k.certificate}</span>{/if}</td>
                   <td class="src" title={k.source}>{k.internal ? k.source.split(/[\\/]/).pop() : "agent du système"}</td>
                   <td class="c">{#if k.internal}<input type="checkbox" checked={p.agentKeys.includes(k.source)} onchange={(e) => toggleStartup(k.source, e.currentTarget.checked)} />{/if}</td>
                   <td class="c">{#if k.internal}<button type="button" class="small" title="Retirer de l'agent" aria-label="Retirer" onclick={() => removeAgentKey(k.fingerprint, k.source)}><Icon name="trash" size={14} /></button>{/if}</td>

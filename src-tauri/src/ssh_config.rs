@@ -62,6 +62,8 @@ pub struct Resolved {
     pub user: String,
     pub port: u16,
     pub identity: Option<String>,
+    /// CertificateFile (OpenSSH certificate of the identity)
+    pub certificate: Option<String>,
     pub proxy_jump: Vec<crate::jumpchain::Hop>,
     /// IdentityFile of each jump host (same order)
     pub jump_identities: Vec<Option<String>>,
@@ -292,6 +294,9 @@ impl SshConfig {
         let identity = get("identityfile")
             .filter(|f| !f.eq_ignore_ascii_case("none"))
             .map(|f| percent(&expand_home(&f, &self.home), &hostname, &user, &local_user(), &self.home));
+        let certificate = get("certificatefile")
+            .filter(|f| !f.eq_ignore_ascii_case("none"))
+            .map(|f| percent(&expand_home(&f, &self.home), &hostname, &user, &local_user(), &self.home));
         let mut proxy_jump = Vec::new();
         let mut jump_identities = Vec::new();
         if depth < MAX_INCLUDE_DEPTH {
@@ -312,6 +317,7 @@ impl SshConfig {
             user,
             port,
             identity,
+            certificate,
             proxy_jump,
             jump_identities,
             forwards,
@@ -352,6 +358,9 @@ impl SshConfig {
             {
                 extra.insert("jump_key".to_string(), k.clone());
             }
+        }
+        if let Some(c) = &r.certificate {
+            extra.insert("ssh_cert".to_string(), c.clone());
         }
         if r.x11 {
             extra.insert("x11".to_string(), "1".to_string());
@@ -524,6 +533,7 @@ Host web web2
   User deploy
   Port 2200
   IdentityFile ~/.ssh/id_ed25519
+  CertificateFile ~/.ssh/id_ed25519-%r-cert.pub
   ForwardX11 yes
   LocalForward 8080 localhost:80
 Host *.example.com web*
@@ -545,6 +555,9 @@ Host *
         // the lines before any Host apply to every host and come first
         assert_eq!((w.hostname.as_str(), w.user.as_str(), w.port), ("web2.example.com", "global", 2200));
         assert_eq!(w.identity.as_deref().map(|p| p.replace('\\', "/")), Some("/home/moi/.ssh/id_ed25519".into()));
+        assert_eq!(w.certificate.as_deref().map(|p| p.replace('\\', "/")), Some("/home/moi/.ssh/id_ed25519-global-cert.pub".into()));
+        assert_eq!(c.session("web2").extra.get("ssh_cert").map(|p| p.replace('\\', "/")), Some("/home/moi/.ssh/id_ed25519-global-cert.pub".into()));
+        assert!(c.resolve("db").certificate.is_none());
         assert!(w.x11 && w.compression && !w.agent_forward);
         assert_eq!(w.forwards.len(), 2, "forwards of every matching block accumulate");
         let d = c.resolve("db");

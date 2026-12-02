@@ -10,6 +10,7 @@ pub mod editor;
 pub mod config;
 pub mod dircmp;
 pub mod error;
+pub mod fido;
 pub mod forward;
 pub mod ftp;
 pub mod rdp;

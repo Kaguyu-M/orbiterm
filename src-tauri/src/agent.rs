@@ -13,7 +13,7 @@ use std::sync::{Arc, RwLock};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::{AgentClient, AgentStream};
 use russh::keys::ssh_encoding::Encode;
-use russh::keys::{Algorithm, HashAlg, PrivateKey, PublicKey};
+use russh::keys::{Algorithm, Certificate, HashAlg, PrivateKey, PublicKey};
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -28,6 +28,8 @@ const MAX_FRAME: usize = 256 * 1024;
 
 struct Loaded {
     key: Arc<PrivateKey>,
+    /// OpenSSH certificate of the key (`<file>-cert.pub`), offered before the bare key
+    cert: Option<Certificate>,
     source: String,
 }
 
@@ -43,6 +45,10 @@ pub struct AgentKey {
     pub source: String,
     /// true: internal agent, false: system agent
     pub internal: bool,
+    /// FIDO2 security key (signing needs a touch)
+    pub security_key: bool,
+    /// an OpenSSH certificate comes with the key: its validity ("" = none)
+    pub certificate: String,
 }
 
 fn info(key: &PublicKey, comment: &str, source: &str, internal: bool) -> AgentKey {
@@ -52,15 +58,39 @@ fn info(key: &PublicKey, comment: &str, source: &str, internal: bool) -> AgentKe
         comment: comment.to_string(),
         source: source.to_string(),
         internal,
+        security_key: crate::fido::is_sk(&key.algorithm()),
+        certificate: String::new(),
     }
+}
+
+/// "valable jusqu'au …" / why it cannot be used.
+fn cert_summary(cert: &Certificate) -> String {
+    if let Some(problem) = crate::ssh::certificate_problem(cert) {
+        return problem;
+    }
+    if cert.valid_before() == u64::MAX {
+        return "certificat sans date de fin".into();
+    }
+    let end = chrono::DateTime::from_timestamp(cert.valid_before().min(i64::MAX as u64) as i64, 0)
+        .map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
+        .unwrap_or_default();
+    format!("certificat valable jusqu'au {end}")
 }
 
 /// Adds a key to the internal agent (replaces the same key loaded before).
 pub fn add(key: PrivateKey, source: &str) -> AgentKey {
-    let i = info(key.public_key(), key.comment().as_ref(), source, true);
+    add_with_cert(key, None, source)
+}
+
+/// Adds a key and its certificate to the internal agent.
+pub fn add_with_cert(key: PrivateKey, cert: Option<Certificate>, source: &str) -> AgentKey {
+    let mut i = info(key.public_key(), key.comment().as_ref(), source, true);
+    if let Some(c) = &cert {
+        i.certificate = cert_summary(c);
+    }
     let mut keys = KEYS.write().unwrap_or_else(|e| e.into_inner());
     keys.retain(|l| l.key.public_key().key_data() != key.public_key().key_data());
-    keys.push(Loaded { key: Arc::new(key), source: source.to_string() });
+    keys.push(Loaded { key: Arc::new(key), cert, source: source.to_string() });
     i
 }
 
@@ -78,11 +108,48 @@ fn internal_keys() -> Vec<Arc<PrivateKey>> {
     KEYS.read().unwrap_or_else(|e| e.into_inner()).iter().map(|l| l.key.clone()).collect()
 }
 
+/// Identities of the internal agent: each certificate just before its key.
+fn internal_identities() -> Vec<AgentIdentity> {
+    let keys = KEYS.read().unwrap_or_else(|e| e.into_inner());
+    let mut out = Vec::new();
+    for l in keys.iter() {
+        let comment = l.key.comment().to_string();
+        if let Some(c) = &l.cert {
+            out.push(AgentIdentity::Certificate { certificate: c.clone(), comment: comment.clone() });
+        }
+        out.push(AgentIdentity::PublicKey { key: l.key.public_key().clone(), comment });
+    }
+    out
+}
+
+/// Wire form of an identity (to compare them).
+fn id_blob(id: &AgentIdentity) -> Option<Vec<u8>> {
+    match id {
+        AgentIdentity::PublicKey { key, .. } => key.to_bytes().ok(),
+        AgentIdentity::Certificate { certificate, .. } => certificate.encode_vec().ok(),
+    }
+}
+
+/// The internal key behind an identity (a key, or a certificate of one).
+fn internal_for(id: &AgentIdentity) -> Option<Arc<PrivateKey>> {
+    let data = match id {
+        AgentIdentity::PublicKey { key, .. } => key.key_data().clone(),
+        AgentIdentity::Certificate { certificate, .. } => certificate.public_key().clone(),
+    };
+    internal_keys().into_iter().find(|k| *k.public_key().key_data() == data)
+}
+
 fn internal_list() -> Vec<AgentKey> {
     KEYS.read()
         .unwrap_or_else(|e| e.into_inner())
         .iter()
-        .map(|l| info(l.key.public_key(), l.key.comment().as_ref(), &l.source, true))
+        .map(|l| {
+            let mut i = info(l.key.public_key(), l.key.comment().as_ref(), &l.source, true);
+            if let Some(c) = &l.cert {
+                i.certificate = cert_summary(c);
+            }
+            i
+        })
         .collect()
 }
 
@@ -141,10 +208,24 @@ pub async fn list() -> Vec<AgentKey> {
         && let Ok(ids) = c.request_identities().await
     {
         for id in ids {
-            if let AgentIdentity::PublicKey { key, comment } = id
-                && !out.iter().any(|k| k.fingerprint == key.fingerprint(HashAlg::Sha256).to_string())
-            {
-                out.push(info(&key, &comment, "", false));
+            match id {
+                AgentIdentity::PublicKey { key, comment } => {
+                    if !out.iter().any(|k| k.fingerprint == key.fingerprint(HashAlg::Sha256).to_string()) {
+                        out.push(info(&key, &comment, "", false));
+                    }
+                }
+                AgentIdentity::Certificate { certificate, comment } => {
+                    let key = PublicKey::from(certificate.public_key().clone());
+                    let fp = key.fingerprint(HashAlg::Sha256).to_string();
+                    match out.iter_mut().find(|k| k.fingerprint == fp) {
+                        Some(k) => k.certificate = cert_summary(&certificate),
+                        None => {
+                            let mut i = info(&key, &comment, "", false);
+                            i.certificate = cert_summary(&certificate);
+                            out.push(i);
+                        }
+                    }
+                }
             }
         }
     }
@@ -162,9 +243,22 @@ pub async fn has_keys() -> bool {
     }
 }
 
-/// SSH signature (as the agent protocol and russh expect it) of `data` with an internal key.
-fn sign(key: &PrivateKey, hash: Option<HashAlg>, data: &[u8]) -> AppResult<Vec<u8>> {
+/// SSH signature (as the agent protocol and russh expect it) of `data` with an internal key;
+/// a security key is asked off the async threads (it waits for a touch).
+async fn sign_async(key: Arc<PrivateKey>, hash: Option<HashAlg>, data: Vec<u8>) -> AppResult<Vec<u8>> {
+    if crate::fido::is_sk(&key.algorithm()) {
+        return tokio::task::spawn_blocking(move || sign(&key, hash, &data))
+            .await
+            .map_err(|e| AppError::Ssh(e.to_string()))?;
+    }
+    sign(&key, hash, &data)
+}
+
+pub(crate) fn sign(key: &PrivateKey, hash: Option<HashAlg>, data: &[u8]) -> AppResult<Vec<u8>> {
     use russh::keys::signature::Signer;
+    if let Some(sk) = crate::fido::SkKey::from_private(key) {
+        return crate::fido::sign(&sk, data);
+    }
     let sig: russh::keys::ssh_key::Signature = match key.key_data() {
         russh::keys::ssh_key::private::KeypairData::Rsa(rsa) => {
             Signer::try_sign(&(rsa, hash), data).map_err(|e| AppError::Ssh(e.to_string()))?
@@ -185,11 +279,11 @@ impl russh::Signer for Signer {
     type Error = russh::AgentAuthError;
 
     async fn auth_sign(&mut self, id: &AgentIdentity, hash: Option<HashAlg>, mut to_sign: Vec<u8>) -> Result<Vec<u8>, Self::Error> {
-        let AgentIdentity::PublicKey { key, .. } = id else {
-            return Err(russh::keys::Error::AgentFailure.into());
-        };
-        if let Some(k) = internal_keys().into_iter().find(|k| k.public_key().key_data() == key.key_data()) {
-            let blob = sign(&k, hash, &to_sign).map_err(|_| russh::keys::Error::AgentFailure)?;
+        if let Some(k) = internal_for(id) {
+            let blob = sign_async(k, hash, to_sign.clone()).await.map_err(|e| {
+                log::warn!("agent Orbiterm : {e}");
+                russh::keys::Error::AgentFailure
+            })?;
             (blob.len() as u32).encode(&mut to_sign).map_err(russh::keys::Error::from)?;
             to_sign.extend_from_slice(&blob);
             return Ok(to_sign);
@@ -208,18 +302,13 @@ pub async fn authenticate<H: russh::client::Handler>(
 ) -> AppResult<russh::client::AuthResult> {
     use russh::client::AuthResult;
     let refused = || AuthResult::Failure { remaining_methods: russh::MethodSet::empty(), partial_success: false };
-    let mut ids: Vec<AgentIdentity> = internal_keys()
-        .iter()
-        .map(|k| AgentIdentity::PublicKey { key: k.public_key().clone(), comment: k.comment().to_string() })
-        .collect();
+    let mut ids: Vec<AgentIdentity> = internal_identities();
     let mut system = system().await;
     if let Some(c) = system.as_mut()
         && let Ok(sys) = c.request_identities().await
     {
         for id in sys {
-            if let AgentIdentity::PublicKey { key, .. } = &id
-                && ids.iter().any(|i| matches!(i, AgentIdentity::PublicKey { key: k, .. } if k.key_data() == key.key_data()))
-            {
+            if ids.iter().any(|i| id_blob(i) == id_blob(&id)) || (matches!(id, AgentIdentity::PublicKey { .. }) && internal_for(&id).is_some()) {
                 continue;
             }
             ids.push(id);
@@ -231,9 +320,14 @@ pub async fn authenticate<H: russh::client::Handler>(
     let mut signer = Signer { system };
     let rsa_hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
     for id in ids {
-        let AgentIdentity::PublicKey { key, .. } = &id else { continue };
-        let hash = if matches!(key.algorithm(), Algorithm::Rsa { .. }) { rsa_hash } else { None };
-        match handle.authenticate_publickey_with(user, key.clone(), hash, &mut signer).await {
+        let hash = if matches!(id.public_key().algorithm(), Algorithm::Rsa { .. }) { rsa_hash } else { None };
+        let r = match &id {
+            AgentIdentity::PublicKey { key, .. } => handle.authenticate_publickey_with(user, key.clone(), hash, &mut signer).await,
+            AgentIdentity::Certificate { certificate, .. } => {
+                handle.authenticate_certificate_with(user, certificate.clone(), hash, &mut signer).await
+            }
+        };
+        match r {
             // accepted, possibly with a second factor still to give
             Ok(r @ (AuthResult::Success | AuthResult::Failure { partial_success: true, .. })) => return Ok(r),
             Ok(_) => {}
@@ -306,10 +400,9 @@ async fn relay(system: &mut Option<Box<dyn AgentStream + Send + Unpin>>, body: &
 async fn respond(body: &[u8], system: &mut Option<Box<dyn AgentStream + Send + Unpin>>) -> Vec<u8> {
     match body.first() {
         Some(&REQUEST_IDENTITIES) => {
-            let internal = internal_keys();
-            let mut entries: Vec<(Vec<u8>, String)> = internal
+            let mut entries: Vec<(Vec<u8>, String)> = internal_identities()
                 .iter()
-                .filter_map(|k| Some((k.public_key().to_bytes().ok()?, k.comment().to_string())))
+                .filter_map(|id| Some((id_blob(id)?, id.comment().to_string())))
                 .collect();
             // add the system agent's identities
             if let Some(r) = relay(system, &[REQUEST_IDENTITIES]).await
@@ -337,14 +430,17 @@ async fn respond(body: &[u8], system: &mut Option<Box<dyn AgentStream + Send + U
             let mut r = &body[1..];
             let (Some(blob), Some(data)) = (get_string(&mut r), get_string(&mut r)) else { return vec![FAILURE] };
             let flags = if r.len() >= 4 { u32::from_be_bytes([r[0], r[1], r[2], r[3]]) } else { 0 };
-            let internal = internal_keys().into_iter().find(|k| k.public_key().to_bytes().ok().as_deref() == Some(blob));
+            let internal = internal_identities()
+                .into_iter()
+                .find(|id| id_blob(id).as_deref() == Some(blob))
+                .and_then(|id| internal_for(&id));
             if let Some(k) = internal {
                 let hash = match flags {
                     f if f & 4 != 0 => Some(HashAlg::Sha512),
                     f if f & 2 != 0 => Some(HashAlg::Sha256),
                     _ => None,
                 };
-                match sign(&k, hash, data) {
+                match sign_async(k, hash, data.to_vec()).await {
                     Ok(sig) => {
                         let mut out = vec![SIGN_RESPONSE];
                         put_string(&mut out, &sig);
@@ -395,7 +491,8 @@ pub async fn agent_add(path: String, passphrase: Option<String>) -> AppResult<Ag
     })
     .await
     .map_err(|e| AppError::Conn(e.to_string()))??;
-    Ok(add(key, &path))
+    let cert = crate::ssh::certificate_for(None, std::path::Path::new(&path), &key)?;
+    Ok(add_with_cert(key, cert, &path))
 }
 
 #[tauri::command]
@@ -436,5 +533,72 @@ mod tests {
         remove(&pk.fingerprint(HashAlg::Sha256).to_string());
         assert!(!internal_list().iter().any(|i| i.comment == "agent@test"));
         clear();
+    }
+}
+
+#[cfg(test)]
+mod cert_tests {
+    use super::*;
+    use russh::keys::ssh_key::certificate::{Builder, CertType};
+
+    pub fn certify(key: &PrivateKey, ca: &PrivateKey, after: u64, before: u64) -> Certificate {
+        let mut b = Builder::new([9u8; 16].to_vec(), key.public_key().key_data().clone(), after, before).unwrap();
+        b.serial(1).unwrap().key_id("test").unwrap().cert_type(CertType::User).unwrap().valid_principal("moi").unwrap();
+        b.sign(ca).unwrap()
+    }
+
+    #[tokio::test]
+    async fn certificates_and_security_keys_through_the_agent() {
+        crate::fido::set_authenticator(Some(crate::fido::soft::authenticator));
+        let ca = crate::keygen::generate("ed25519", "ca").unwrap();
+        let k = crate::keygen::generate("ed25519", "certifiee@test").unwrap();
+        let cert = certify(&k, &ca, 0, u64::MAX);
+        let sk = crate::fido::soft::key([3; 32], "ssh:", crate::fido::FLAG_USER_PRESENCE, "fido@test");
+        let ki = add_with_cert(k.clone(), Some(cert.clone()), "mem");
+        assert_eq!(ki.certificate, "certificat sans date de fin");
+        assert!(add(sk.clone(), "mem").security_key);
+        let (a, b) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(serve(b));
+        let mut client = AgentClient::connect(a);
+        let ids = client.request_identities().await.unwrap();
+        assert!(ids.iter().any(|i| matches!(i, AgentIdentity::Certificate { certificate, .. } if certificate == &cert)));
+        for id in [
+            AgentIdentity::Certificate { certificate: cert.clone(), comment: String::new() },
+            AgentIdentity::PublicKey { key: sk.public_key().clone(), comment: String::new() },
+        ] {
+            let data = b"a signer".to_vec();
+            let signed = client.sign_request(&id, None, data.clone()).await.expect("signature");
+            let mut rest = &signed[data.len()..];
+            let blob = get_string(&mut rest).unwrap();
+            let sig = russh::keys::ssh_key::Signature::try_from(blob).unwrap();
+            russh::keys::signature::Verifier::verify(id.public_key().as_ref(), &data, &sig).expect("valid signature");
+        }
+        remove(&k.fingerprint(HashAlg::Sha256).to_string());
+        remove(&sk.fingerprint(HashAlg::Sha256).to_string());
+    }
+
+    #[test]
+    fn certificate_files_are_found_and_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let ca = crate::keygen::generate("ed25519", "ca").unwrap();
+        let k = crate::keygen::generate("ed25519", "k").unwrap();
+        let other = crate::keygen::generate("ed25519", "autre").unwrap();
+        let key_path = dir.path().join("id_test");
+        assert_eq!(crate::ssh::cert_path(&key_path), dir.path().join("id_test-cert.pub"));
+        assert_eq!(crate::ssh::cert_path(&dir.path().join("cle.ppk")), dir.path().join("cle-cert.pub"));
+        // no certificate next to the key
+        assert!(crate::ssh::certificate_for(None, &key_path, &k).unwrap().is_none());
+        let cert = certify(&k, &ca, 0, u64::MAX);
+        std::fs::write(dir.path().join("id_test-cert.pub"), cert.to_openssh().unwrap()).unwrap();
+        assert_eq!(crate::ssh::certificate_for(None, &key_path, &k).unwrap(), Some(cert.clone()));
+        // a stale automatic one is ignored, an explicit one is an error
+        assert!(crate::ssh::certificate_for(None, &key_path, &other).unwrap().is_none());
+        assert!(crate::ssh::certificate_for(Some(&dir.path().join("id_test-cert.pub")), &key_path, &other).is_err());
+        // validity
+        assert!(crate::ssh::certificate_problem(&cert).is_none());
+        let old = certify(&k, &ca, 0, 1_000_000_000);
+        assert!(crate::ssh::certificate_problem(&old).unwrap().contains("a expiré le"));
+        let later = certify(&k, &ca, u64::MAX - 1, u64::MAX);
+        assert!(crate::ssh::certificate_problem(&later).unwrap().contains("qu'à partir du"));
     }
 }

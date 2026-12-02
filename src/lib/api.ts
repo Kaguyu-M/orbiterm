@@ -452,6 +452,10 @@ export const api = {
 
 /** Key of the internal agent (internal) or of the system agent. */
 export interface AgentKey {
+  /** FIDO2 security key (a touch is needed to sign) */
+  security_key?: boolean;
+  /** an OpenSSH certificate comes with the key: its validity ("" = none) */
+  certificate?: string;
   fingerprint: string;
   algorithm: string;
   comment: string;
