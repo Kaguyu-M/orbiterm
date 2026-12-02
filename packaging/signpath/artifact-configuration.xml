@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuration d'artefact SignPath d'Orbiterm (à coller dans le projet SignPath, configuration
+  par défaut). Sert aux deux demandes de signature d'une publication (voir release.yml) :
+  1. le programme orbiterm.exe, avant la construction de l'installateur et du zip portable ;
+  2. l'installateur Orbiterm_X.Y.Z_x64-setup.exe, qui contient le programme déjà signé.
+  actions/upload-artifact envoie un zip contenant un seul .exe : c'est lui qui est signé, à
+  condition que ses en-têtes indiquent le produit Orbiterm dans la version publiée.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="*.exe" product-name="Orbiterm" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

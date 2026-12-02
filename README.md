@@ -213,6 +213,24 @@ tools/rdp-test-server/              serveur RDP de test (projet Cargo séparé)
 src-tauri/tests/                    tests de bout en bout
 ```
 
+## Code signing policy (signature du code)
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Sous Windows (dès que le projet est accepté par SignPath Foundation : demande en cours), le programme `orbiterm.exe` et l'installateur sont signés (Authenticode) lors de la publication, par le workflow [`release.yml`](.github/workflows/release.yml), uniquement à partir du code de ce dépôt compilé sur les serveurs de GitHub. Détails : [packaging/signpath](packaging/signpath/README.md).
+- Les dépôts APT / DNF / pacman sont signés avec la clé GPG du projet ; la liste des empreintes de chaque publication (`SHA256SUMS.txt`) est signée (Ed25519) et vérifiée par la mise à jour intégrée.
+- Rôles :
+  - auteurs (committers) et relecteurs (reviewers) : [Kaguyu-M](https://github.com/Kaguyu-M) — toute contribution extérieure (pull request) est relue avant d'être intégrée ;
+  - approbateur des signatures (approver) : [Kaguyu-M](https://github.com/Kaguyu-M) — chaque signature d'une publication est approuvée à la main.
+
+## Confidentialité (privacy policy)
+
+Orbiterm ne collecte aucune donnée : pas de télémétrie, pas de statistiques, pas de compte.
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+Seules connexions faites sans action explicite : au démarrage, la recherche d'une nouvelle version interroge `api.github.com` (page publique des versions de ce dépôt) ; elle se désactive dans Paramètres. Toutes les autres connexions (SSH, RDP, VNC, FTP…, téléchargement d'une mise à jour, installation de VcXsrv) sont lancées par l'utilisateur. Les mots de passe restent dans le trousseau du système et ne sont jamais envoyés ailleurs qu'au serveur auquel ils sont destinés.
+
 ## Licence
 
 MIT — voir [LICENSE](LICENSE). Les bibliothèques utilisées gardent leur propre licence (par exemple zmodem.js : Apache-2.0, xterm.js et CodeMirror : MIT).

@@ -1,6 +1,7 @@
 # Publication d'une version : pousser une étiquette `vX.Y.Z` (identique à la version de package.json).
 # 0. lance les vérifications (checks.yml) : rien n'est publié si un test échoue
-# 1. compile l'installateur Windows (+ version portable), le .deb et le .rpm
+# 1. compile l'installateur Windows (+ version portable), signés par SignPath quand c'est activé
+#    (packaging/signpath/README.md), le .deb et le .rpm
 # 2. crée la Release GitHub avec ces fichiers
 # 3. met à jour les dépôts APT et DNF signés (GitHub Pages) et le manifeste Scoop (bucket/)
 # (winget : le manifeste est soumis à microsoft/winget-pkgs, voir packaging/winget/README.md)
@@ -35,6 +36,10 @@ jobs:
   build:
     name: Compilation ${{ matrix.name }}
     needs: checks
+    permissions:
+      contents: read
+      # SignPath reads the job details and downloads the artifacts to sign
+      actions: read
     strategy:
       fail-fast: true
       matrix:
@@ -56,6 +61,7 @@ jobs:
         run: |
           v=$(node -p 'require("./package.json").version')
           [ "v$v" = "$TAG" ] || { echo "package.json est en $v mais l'étiquette est $TAG"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v7
         with:
@@ -91,7 +97,100 @@ jobs:
 
       - run: npm ci
 
-      - run: npx tauri build --bundles ${{ matrix.bundles }}
+      - name: Compilation (Linux)
+        if: runner.os == 'Linux'
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      # Windows: the program is built alone, signed (SignPath, when the repository variable
+      # SIGNPATH_ORGANIZATION_ID exists), then the installer is built around the signed program
+      # and signed in turn. See packaging/signpath/README.md.
+      - name: Compilation du programme (Windows)
+        if: runner.os == 'Windows'
+        run: npx tauri build --no-bundle
+
+      - name: Programme à signer
+        id: unsigned-exe
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: a-signer-programme
+          path: src-tauri/target/release/orbiterm.exe
+          if-no-files-found: error
+
+      - name: Signature du programme (SignPath)
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'orbiterm' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          wait-for-completion: true
+          # each request is approved by hand in SignPath
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signe-programme
+
+      - name: Programme signé en place
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $s = Get-AuthenticodeSignature signe-programme/orbiterm.exe
+          if ($s.Status -ne 'Valid') { throw "signature du programme : $($s.Status) $($s.StatusMessage)" }
+          "signé par : $($s.SignerCertificate.Subject)"
+          Copy-Item signe-programme/orbiterm.exe src-tauri/target/release/orbiterm.exe -Force
+          (Get-FileHash src-tauri/target/release/orbiterm.exe).Hash | Out-File -Encoding ascii programme.sha256
+
+      - name: Installateur (Windows)
+        if: runner.os == 'Windows'
+        run: npx tauri bundle --bundles ${{ matrix.bundles }}
+
+      - name: Le programme signé n'a pas été modifié par l'empaquetage
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $before = (Get-Content programme.sha256).Trim()
+          $after = (Get-FileHash src-tauri/target/release/orbiterm.exe).Hash
+          if ($before -ne $after) { throw "orbiterm.exe a changé pendant l'empaquetage ($before → $after)" }
+          $s = Get-AuthenticodeSignature src-tauri/target/release/orbiterm.exe
+          if ($s.Status -ne 'Valid') { throw "signature du programme perdue : $($s.Status)" }
+
+      - name: Installateur à signer
+        id: unsigned-setup
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: a-signer-installateur
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Signature de l'installateur (SignPath)
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'orbiterm' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signe-installateur
+
+      - name: Installateur signé en place
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem signe-installateur/*-setup.exe
+          if ($f.Count -ne 1) { throw "installateur signé introuvable" }
+          $s = Get-AuthenticodeSignature $f.FullName
+          if ($s.Status -ne 'Valid') { throw "signature de l'installateur : $($s.Status) $($s.StatusMessage)" }
+          "signé par : $($s.SignerCertificate.Subject)"
+          Copy-Item $f.FullName src-tauri/target/release/bundle/nsis/$($f.Name) -Force
 
       - name: Rassembler les fichiers
         shell: bash
@@ -128,6 +227,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          # only the packages, never the unsigned files sent to SignPath (a-signer-*)
+          pattern: paquets-*
           merge-multiple: true
 
       - name: Sommes de contrôle
