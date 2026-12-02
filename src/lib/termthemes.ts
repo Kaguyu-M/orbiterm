@@ -17,6 +17,7 @@ export const BASE_KEYS: Array<[string, string]> = [
   ["cursor", "Curseur"],
   ["cursorAccent", "Texte sous le curseur"],
   ["selectionBackground", "Sélection"],
+  ["selectionForeground", "Texte sélectionné"],
 ];
 export const ANSI_KEYS: Array<[string, string]> = [
   ["black", "Noir"],
@@ -85,6 +86,16 @@ export const BUILTIN_THEMES: Record<string, ThemeColors> = {
   "graphite-light": { background: "#ffffff", foreground: "#1e1e1e", cursor: "#1e1e1e", cursorAccent: "#ffffff", selectionBackground: "#cce4f7",
     black: "#1e1e1e", red: "#c42b1c", green: "#2e7d32", yellow: "#8f6a00", blue: "#0067c0", magenta: "#8e3a9d", cyan: "#00798c", white: "#c8c8c8",
     brightBlack: "#6b6b6b", brightRed: "#d9534a", brightGreen: "#3f9443", brightYellow: "#a67c00", brightBlue: "#2f86d6", brightMagenta: "#a857b6", brightCyan: "#1a93a6", brightWhite: "#ffffff" },
+  // ASCII : terminal texte d'autrefois, noir et niveaux de gris (les couleurs restent distinctes
+  // par leur luminosité), la sélection en vidéo inverse
+  ascii: { background: "#000000", foreground: "#c8c8c8", cursor: "#f0f0f0", cursorAccent: "#000000", selectionBackground: "#c8c8c8", selectionForeground: "#000000",
+    black: "#3a3a3a", red: "#9a9a9a", green: "#b4b4b4", yellow: "#d2d2d2", blue: "#7c7c7c", magenta: "#a6a6a6", cyan: "#bebebe", white: "#c8c8c8",
+    brightBlack: "#5e5e5e", brightRed: "#d0d0d0", brightGreen: "#e2e2e2", brightYellow: "#ffffff", brightBlue: "#b0b0b0", brightMagenta: "#dadada", brightCyan: "#ececec", brightWhite: "#ffffff" },
+  // Sorcière verte (inspiré de C.C.) : nuit violet-noir, vert tilleul des cheveux, or des yeux,
+  // blanc de la camisole, rouge-magenta du sceau
+  sorciere: { background: "#120d17", foreground: "#efe9e1", cursor: "#9fdc8a", cursorAccent: "#120d17", selectionBackground: "#3d2450",
+    black: "#1c1524", red: "#e2416e", green: "#9fdc8a", yellow: "#e6b450", blue: "#7f8fe0", magenta: "#c062c9", cyan: "#76d4c4", white: "#d9d1c7",
+    brightBlack: "#5f5170", brightRed: "#ff6f96", brightGreen: "#c4f0b0", brightYellow: "#f5cf7c", brightBlue: "#a9b5f5", brightMagenta: "#dc8ee3", brightCyan: "#a2ebdf", brightWhite: "#fbf8f3" },
 };
 
 export const BUILTIN_LABELS: Array<[string, string]> = [
@@ -96,6 +107,8 @@ export const BUILTIN_LABELS: Array<[string, string]> = [
   ["cyber", "Cyberpunk néon"],
   ["graphite", "Gris sombre"],
   ["graphite-light", "Gris clair"],
+  ["ascii", "ASCII (texte noir et gris)"],
+  ["sorciere", "Sorcière verte (inspiré de C.C.)"],
 ];
 
 /** Colours of theme `id` (a custom theme unknown here falls back to "dark"). */

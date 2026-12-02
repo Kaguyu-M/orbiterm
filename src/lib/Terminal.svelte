@@ -112,7 +112,7 @@
   // colours (built-in or custom theme), and the background image of the settings
   const colors = $derived(themeColors(settings.theme, prefs.customThemes));
   const light = $derived(isLight(settings.theme, prefs.customThemes));
-  const tone = $derived(light ? "light" : "dark");
+  const tone = $derived(settings.theme === "ascii" ? "mono" : light ? "light" : "dark");
   let bgUrl = $state("");
   $effect(() => {
     const path = prefs.termBgImage;

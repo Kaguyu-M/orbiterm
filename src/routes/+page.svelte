@@ -499,7 +499,7 @@
     const root = document.documentElement;
     // data-theme keeps the light / dark family; data-skin selects a palette on top of it
     root.dataset.theme = dark ? "dark" : "light";
-    if (known.id === "cyber" || known.id === "graphite" || known.id === "graphite-light") root.dataset.skin = known.id;
+    if (!["system", "light", "dark"].includes(known.id)) root.dataset.skin = known.id;
     else delete root.dataset.skin;
     theme.dark = dark;
     getCurrentWindow().setTheme(known.dark === null ? null : dark ? "dark" : "light").catch(() => {});
@@ -1208,6 +1208,150 @@
     --pane-head-on: #cce4f7;
     --terms-bg: #1e1e1e;
     color-scheme: light;
+  }
+  /* ASCII: the text terminal of old: black, greys, everything in the monospace font, square
+     corners, plain lines, no shadow, the selection in reverse video */
+  :global(:root[data-skin="ascii"]) {
+    --chrome: #000000;
+    --chrome-border: #5e5e5e;
+    --chrome-border-dark: #8a8a8a;
+    --panel: #000000;
+    --hover: #1c1c1c;
+    --hover-border: #c8c8c8;
+    --selected: #3a3a3a;
+    --text: #c8c8c8;
+    --text-disabled: #5e5e5e;
+    --muted: #8a8a8a;
+    --accent: #ffffff;
+    --accent-text: #000000;
+    --accent-2: #b4b4b4;
+    --brand: #ffffff;
+    --danger: #ffffff;
+    --ok: #e2e2e2;
+    --warn: #ffffff;
+    --input-bg: #000000;
+    --input-border: #8a8a8a;
+    --btn-bg: #000000;
+    --btn-border: #c8c8c8;
+    --toolbar-top: #000000;
+    --toolbar-bottom: #000000;
+    --titlebar: #000000;
+    --titlebar-text: #ffffff;
+    --home-bg: #000000;
+    --tab-bg: #0e0e0e;
+    --row-border: #2a2a2a;
+    --ok-bg: #000000;
+    --ok-border: #c8c8c8;
+    --warn-bg: #000000;
+    --warn-border: #ffffff;
+    --log-bg: #000000;
+    --log-text: #c8c8c8;
+    --log-time: #ffffff;
+    --scroll-thumb: #5e5e5e;
+    --scroll-thumb-hover: #c8c8c8;
+    --switch-off: #3a3a3a;
+    --shadow: transparent;
+    --backdrop: rgba(0, 0, 0, 0.7);
+    --pane-head: #0e0e0e;
+    --pane-head-on: #3a3a3a;
+    --terms-bg: #000000;
+    accent-color: #c8c8c8;
+    color-scheme: dark;
+  }
+  /* the terminals and editors keep their own font settings */
+  :global(:root[data-skin="ascii"] body :not(.xterm, .xterm *, .cm-editor, .cm-editor *)) {
+    font-family: var(--mono) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  :global(:root[data-skin="ascii"] :is(button, input, select, textarea, .modal, fieldset)) {
+    border-style: solid;
+    background-image: none !important;
+  }
+  /* a text-mode menu bar: words, the open one in reverse video */
+  :global(:root[data-skin="ascii"] .menubar button) {
+    border-color: transparent;
+  }
+  :global(:root[data-skin="ascii"] fieldset) {
+    border-style: dashed;
+  }
+  :global(:root[data-skin="ascii"] .modal) {
+    outline: 1px solid #c8c8c8;
+    outline-offset: 3px;
+  }
+  :global(:root[data-skin="ascii"] svg.ico) {
+    filter: grayscale(1) brightness(1.6);
+  }
+  :global(:root[data-skin="ascii"] ::selection) {
+    background: #c8c8c8;
+    color: #000000;
+  }
+  /* Sorcière verte, inspired by C.C.: violet-black night, lime green, gold, white, and the
+     crimson of the sigil for what matters */
+  :global(:root[data-skin="sorciere"]) {
+    --chrome: #17111d;
+    --chrome-border: #2d2238;
+    --chrome-border-dark: #45345a;
+    --panel: #1d1624;
+    --hover: #2a2034;
+    --hover-border: #9fdc8a;
+    --selected: #3d2450;
+    --text: #efe9e1;
+    --text-disabled: #5f5170;
+    --muted: #b3a6bf;
+    --accent: #9fdc8a;
+    --accent-text: #120d17;
+    --accent-2: #e6b450;
+    --brand: #9fdc8a;
+    --danger: #e2416e;
+    --ok: #9fdc8a;
+    --warn: #e6b450;
+    --input-bg: #120d17;
+    --input-border: #45345a;
+    --btn-bg: #241b2d;
+    --btn-border: #45345a;
+    --toolbar-top: #1f1727;
+    --toolbar-bottom: #17111d;
+    --titlebar: #1d1624;
+    --titlebar-text: #efe9e1;
+    --home-bg: #120d17;
+    --tab-bg: #1a1420;
+    --row-border: #2a2034;
+    --ok-bg: #1d2a1d;
+    --ok-border: #5e8f52;
+    --warn-bg: #2e2418;
+    --warn-border: #a98336;
+    --log-bg: #0e0a12;
+    --log-text: #efe9e1;
+    --log-time: #e6b450;
+    --scroll-thumb: #45345a;
+    --scroll-thumb-hover: #9fdc8a;
+    --switch-off: #3a2d48;
+    --shadow: rgba(159, 220, 138, 0.12);
+    --backdrop: rgba(10, 6, 14, 0.65);
+    --pane-head: #241b2d;
+    --pane-head-on: #3d2450;
+    --terms-bg: #120d17;
+    accent-color: #9fdc8a;
+    color-scheme: dark;
+  }
+  :global(:root[data-skin="sorciere"] button.primary) {
+    box-shadow: 0 0 8px rgba(159, 220, 138, 0.45);
+  }
+  :global(:root[data-skin="sorciere"] .modal) {
+    border-color: #9fdc8a;
+    box-shadow:
+      0 0 0 1px rgba(226, 65, 110, 0.35),
+      0 0 22px rgba(159, 220, 138, 0.18);
+  }
+  :global(:root[data-skin="sorciere"] :is(input, select, textarea):focus) {
+    outline: 1px solid #e2416e;
+    box-shadow: 0 0 6px rgba(226, 65, 110, 0.5);
+  }
+  /* the amber icons turn green-gold */
+  :global(:root[data-skin="sorciere"] svg.ico) {
+    filter: hue-rotate(55deg) saturate(1.3) brightness(1.15);
   }
   :global(html, body) {
     margin: 0;

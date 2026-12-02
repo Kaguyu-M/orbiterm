@@ -79,6 +79,8 @@ export const UI_THEMES = [
   { id: "cyber", label: "Cyberpunk néon", dark: true },
   { id: "graphite", label: "Gris sombre (classique)", dark: true },
   { id: "graphite-light", label: "Gris clair (classique)", dark: false },
+  { id: "ascii", label: "ASCII (texte, noir et gris)", dark: true },
+  { id: "sorciere", label: "Sorcière verte (inspiré de C.C.)", dark: true },
 ] as const;
 export type UiTheme = (typeof UI_THEMES)[number]["id"];
 

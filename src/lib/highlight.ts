@@ -108,6 +108,12 @@ const LIGHT: Record<Kind, string> = {
   user: "#3f6f1f", root: "#b3261e", host: "#00798c", path: "#0067c0",
 };
 const LIGHT_THEMES = new Set(["light", "creme", "graphite-light"]);
+/** ASCII theme: no colour at all, the kinds stand out by their brightness. */
+const MONO: Record<Kind, string> = {
+  err: "#ffffff", warn: "#e6e6e6", ok: "#d6d6d6", net: "#b4b4b4", time: "#a0a0a0", url: "#ffffff",
+  user: "#d6d6d6", root: "#ffffff", host: "#b4b4b4", path: "#e6e6e6",
+};
+const palette = (theme: string) => (theme === "mono" ? MONO : LIGHT_THEMES.has(theme) ? LIGHT : DARK);
 
 /** Max decorations created per pass (very fast output: the rest is skipped, not queued). */
 const BUDGET = 400;
@@ -170,7 +176,7 @@ function plainPrompt(line: Line, pieces: Array<[number, number, Kind]>) {
 export function highlightLines(term: Terminal, [start, end]: [number, number], theme: string) {
   const buf = term.buffer.active;
   const cursorLine = buf.baseY + buf.cursorY;
-  const colors = LIGHT_THEMES.has(theme) ? LIGHT : DARK;
+  const colors = palette(theme);
   let budget = BUDGET;
   for (let y = Math.max(start, end - term.rows * 3); y < end && budget > 0; y++) {
     const line = buf.getLine(y);
@@ -195,7 +201,7 @@ export class CursorPrompt {
     const line = buf.getLine(buf.baseY + buf.cursorY);
     if (!line) return;
     const prompt = plainPrompt(line, matches(line.translateToString(true))).filter(([, , k]) => k === "user" || k === "root" || k === "host" || k === "path");
-    if (prompt.length) decorate(term, line, 0, prompt, LIGHT_THEMES.has(theme) ? LIGHT : DARK, prompt.length, this.decos);
+    if (prompt.length) decorate(term, line, 0, prompt, palette(theme), prompt.length, this.decos);
   }
 }
 
