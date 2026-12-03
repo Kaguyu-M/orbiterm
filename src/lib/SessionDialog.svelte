@@ -263,7 +263,7 @@
               <select id="rqual" value={x("rdp_quality", "auto")} onchange={(e) => setX("rdp_quality", e.currentTarget.value)} data-rdp-quality>
                 <option value="auto">Automatique (selon la réactivité du réseau)</option>
                 <option value="lan">Réseau local : meilleure image</option>
-                <option value="slow">Lien lent / VPN : plus réactif (couleurs 16 bits, sans fond d'écran ni lissage des polices)</option>
+                <option value="slow">Lien lent / VPN : plus réactif (sans fond d'écran, animations ni lissage des polices)</option>
               </select>
               <label class="lbl" for="rudp">Transport</label>
               <select id="rudp" value={x("rdp_udp", "1")} onchange={(e) => setX("rdp_udp", e.currentTarget.value)} data-rdp-udp>

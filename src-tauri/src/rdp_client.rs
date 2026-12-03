@@ -105,7 +105,8 @@ pub enum Quality {
     Auto,
     /// best picture: 32-bit colours, wallpaper, smoothed fonts
     Lan,
-    /// lighter traffic: 16-bit colours, no wallpaper, no font smoothing, no animations
+    /// lighter traffic: no wallpaper, no font smoothing, no animations (16-bit colours without
+    /// the graphics pipeline)
     Slow,
 }
 
@@ -468,6 +469,23 @@ fn h264_decoder() -> Option<Box<dyn ironrdp_egfx::decode::H264Decoder>> {
     None
 }
 
+/// Client of the graphics pipeline channel. IronRDP composes the pipeline's picture into the
+/// session image after each PDU, unless the tab composites it (the handler then records the
+/// commands for the tab, see [crate::rdp_gpu]).
+fn graphics_client(queue: &crate::rdp_gpu::GpuQueue, cache: Option<&PathBuf>) -> GraphicsPipelineClient {
+    let mut gfx = GraphicsPipelineClient::new(Box::new(crate::rdp_gpu::GfxEvents(queue.clone())), h264_decoder());
+    // frames are acknowledged once the tab has shown them (see `active_session`)
+    gfx.set_deferred_frame_ack(true);
+    // WebKitGTK cannot decode H.264 (WebCodecs aborts its web process): GStreamer decodes
+    // it here and the tab gets the YUV planes
+    #[cfg(not(windows))]
+    gfx.set_tab_decodes_avc(false);
+    if let Some(path) = cache {
+        gfx = gfx.with_persistent_cache(Box::new(crate::rdp_cache::FileCache::new(path.clone())));
+    }
+    gfx
+}
+
 /// Picture coding in use, shown in the statistics: 0 bitmap updates, 1 graphics pipeline,
 /// 2 graphics pipeline with H.264.
 fn picture_mode(stage: &ironrdp_session::ActiveStage) -> u8 {
@@ -515,7 +533,10 @@ fn connector_config(p: &RdpParams, slow: bool) -> AppResult<ironrdp_connector::C
     let (connection_type, color_depth, performance_flags) = if slow {
         (
             ConnectionType::BroadbandLow,
-            16,
+            // 16-bit colours only without the graphics pipeline: xrdp drops the pipeline
+            // (RemoteFX, H.264) for a 16-bit client and falls back to bitmap updates, twice as
+            // slow; the pipeline's codecs are 32-bit and compress far better anyway
+            if gfx_enabled() { 32 } else { 16 },
             PerformanceFlags::DISABLE_WALLPAPER
                 | PerformanceFlags::DISABLE_FULLWINDOWDRAG
                 | PerformanceFlags::DISABLE_MENUANIMATIONS
@@ -921,21 +942,12 @@ async fn establish(
     }
     let mut gpu_queue = None;
     if gfx_enabled() {
-        // IronRDP composes the pipeline's picture into the session image after each PDU, unless
-        // the tab composites it (the handler then records the commands for the tab)
         let queue = crate::rdp_gpu::GpuQueue::default();
         gpu_queue = Some(queue.clone());
-        let mut gfx = GraphicsPipelineClient::new(Box::new(crate::rdp_gpu::GfxEvents(queue)), h264_decoder());
-        // frames are acknowledged once the tab has shown them (see `active_session`)
-        gfx.set_deferred_frame_ack(true);
-        // WebKitGTK cannot decode H.264 (WebCodecs aborts its web process): GStreamer decodes
-        // it here and the tab gets the YUV planes
-        #[cfg(not(windows))]
-        gfx.set_tab_decodes_avc(false);
-        if let Some(path) = &p.bitmap_cache {
-            gfx = gfx.with_persistent_cache(Box::new(crate::rdp_cache::FileCache::new(path.clone())));
-        }
-        dvc = dvc.with_dynamic_channel(gfx);
+        let cache = p.bitmap_cache.clone();
+        // a new client each time the server opens the channel: xrdp closes and reopens it on
+        // every resize of the desktop (a client made once could not be opened again: black screen)
+        dvc = dvc.with_dynamic_channel_factory(ironrdp_egfx::CHANNEL_NAME, move || graphics_client(&queue, cache.as_ref()));
     }
     use ironrdp_pdu::gcc::{ClientClusterData, RedirectionFlags, RedirectionVersion};
     let mut connector = ClientConnector::new(connector_config(&p, slow)?, client_addr)
@@ -1525,6 +1537,8 @@ async fn active_session(
     // graphics pipeline composited by the tab: mode asked by the tab (and since when), frames
     // sent to it and frames it has shown
     let mut want_gpu: Option<(bool, std::time::Instant)> = None;
+    // the tab composited the picture when the server closed the graphics channel
+    let mut regain_gpu = false;
     let mut gpu = false;
     let mut gpu_sent: u64 = 0;
     let mut gpu_shown: u64 = 0;
@@ -1627,6 +1641,7 @@ async fn active_session(
                         log::info!("RDP : composition par l'onglet indisponible ({why})");
                     }
                     want_gpu = Some((on, std::time::Instant::now()));
+                    regain_gpu = false;
                     Vec::new()
                 }
                 Some(Cmd::In(m @ WsIn::Text { .. })) => {
@@ -1991,6 +2006,30 @@ async fn active_session(
             }
         }
 
+        // the server reopened the graphics channel (xrdp does on every resize): the new client
+        // composes the picture here; the tab gets it back once the channel is ready
+        if gpu && want_gpu.is_none() && !gpu_on(&stage) {
+            log::info!("RDP : canal graphique fermé par le serveur");
+            gpu = false;
+            if let Some(q) = &gpu_queue
+                && let Ok(mut q) = q.lock()
+            {
+                q.on = false;
+                q.clear();
+            }
+            (gpu_sent, gpu_shown, acks_held, in_flight) = (0, 0, None, None);
+            emit(&mut viewer, Message::text(serde_json::json!({ "t": "g", "on": false }).to_string()));
+            dirty.all(image.width(), image.height());
+            regain_gpu = true;
+        }
+        // asked once the new channel exists (asked before, the switch would find no channel and
+        // answer "off" at once)
+        if regain_gpu && stage.get_dvc::<GraphicsPipelineClient>().is_some() {
+            log::info!("RDP : canal graphique rouvert par le serveur");
+            regain_gpu = false;
+            want_gpu = Some((true, std::time::Instant::now()));
+        }
+
         // graphics pipeline composited by the tab: switch asked by the tab, once the channel is ready
         if let Some((on, since)) = want_gpu {
             let on = on && gpu_queue.is_some();
@@ -2142,6 +2181,38 @@ mod tests {
         assert!(slow_link(Quality::Slow, ms(1)));
         assert_eq!(Quality::parse("slow"), Quality::Slow);
         assert_eq!(Quality::parse(""), Quality::Auto);
+    }
+
+    /// Over a VPN the slow-link profile applies; with 16-bit colours xrdp gave up the graphics
+    /// pipeline (H.264, RemoteFX) for bitmap updates, so the colours stay 32-bit with it.
+    #[test]
+    fn slow_link_keeps_the_graphics_pipeline() {
+        let p = RdpParams {
+            host: "h".into(),
+            port: 3389,
+            cert_host: "h".into(),
+            cert_port: 3389,
+            username: "u".into(),
+            password: String::new(),
+            domain: None,
+            width: 1280,
+            height: 720,
+            known_hosts: PathBuf::from("k"),
+            clipboard: false,
+            share_dir: None,
+            sound: false,
+            monitors: Vec::new(),
+            gateway: None,
+            quality: Quality::Slow,
+            scale: 100,
+            bitmap_cache: None,
+            udp: false,
+        };
+        let slow = super::connector_config(&p, true).unwrap();
+        assert_eq!(slow.bitmap.as_ref().map(|b| b.color_depth), Some(if super::gfx_enabled() { 32 } else { 16 }));
+        assert!(slow.performance_flags.contains(PerformanceFlags::DISABLE_WALLPAPER));
+        let lan = super::connector_config(&p, false).unwrap();
+        assert_eq!(lan.bitmap.as_ref().map(|b| b.color_depth), Some(32));
     }
 
     #[test]

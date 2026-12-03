@@ -370,7 +370,9 @@ export class GpuCompositor {
     this.decoder.configure({
       codec,
       optimizeForLatency: true,
-      hardwareAcceleration: "prefer-hardware",
+      // the graphics card when it decodes H.264, else software: "prefer-hardware" refused the
+      // configuration outright on computers without a hardware decoder (virtual machines…)
+      hardwareAcceleration: "no-preference",
     });
     this.needKey = true;
   }
