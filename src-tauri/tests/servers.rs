@@ -902,3 +902,75 @@ async fn ssh_jump_chain_three_servers() {
         m.stop(ServerKind::Ssh).await;
     }
 }
+
+/// A folder sent or received again merges into the copy already there (files present
+/// replaced, the others kept) once the interface agreed; without it, `Exists`.
+async fn folder_merge(files: &orbiterm_lib::commands::Files, served: &std::path::Path) {
+    use orbiterm_lib::commands::{download_tree, upload_tree};
+    let local = tempfile::tempdir().unwrap();
+    let site = local.path().join("html");
+    std::fs::create_dir_all(site.join("css")).unwrap();
+    std::fs::write(site.join("index.html"), "v1").unwrap();
+    std::fs::write(site.join("css").join("site.css"), "v1").unwrap();
+    let r = upload_tree(files, &site, "/", false, &|_, _| {}).await.unwrap();
+    assert_eq!((r.target.as_str(), r.files), ("/html", 2));
+    // a file only on the server, kept by the merge
+    std::fs::write(served.join("html").join("config.php"), "serveur").unwrap();
+
+    std::fs::write(site.join("index.html"), "v2 plus longue").unwrap();
+    std::fs::create_dir_all(site.join("img")).unwrap();
+    std::fs::write(site.join("img").join("logo.svg"), "<svg/>").unwrap();
+    let e = upload_tree(files, &site, "/", false, &|_, _| {}).await.err();
+    assert!(matches!(e, Some(AppError::Exists(_))), "{e:?}");
+    assert_eq!(std::fs::read_to_string(served.join("html").join("index.html")).unwrap(), "v1", "nothing sent before the answer");
+    let r = upload_tree(files, &site, "/", true, &|_, _| {}).await.unwrap();
+    assert_eq!(r.files, 3);
+    let read = |p: &[&str]| std::fs::read_to_string(p.iter().fold(served.join("html"), |a, b| a.join(b))).unwrap();
+    assert_eq!(read(&["index.html"]), "v2 plus longue");
+    assert_eq!(read(&["css", "site.css"]), "v1");
+    assert_eq!(read(&["img", "logo.svg"]), "<svg/>");
+    assert_eq!(read(&["config.php"]), "serveur");
+
+    // the same the other way round
+    let back = tempfile::tempdir().unwrap();
+    download_tree(files, "/html", back.path(), false, &|_, _| {}).await.unwrap();
+    std::fs::write(back.path().join("html").join("index.html"), "local").unwrap();
+    std::fs::write(back.path().join("html").join("notes.txt"), "à garder").unwrap();
+    let e = download_tree(files, "/html", back.path(), false, &|_, _| {}).await.err();
+    assert!(matches!(e, Some(AppError::Exists(_))), "{e:?}");
+    let r = download_tree(files, "/html", back.path(), true, &|_, _| {}).await.unwrap();
+    assert_eq!(r.files, 4);
+    assert_eq!(std::fs::read_to_string(back.path().join("html").join("index.html")).unwrap(), "v2 plus longue");
+    assert_eq!(std::fs::read_to_string(back.path().join("html").join("notes.txt")).unwrap(), "à garder");
+    assert_eq!(std::fs::read_to_string(back.path().join("html").join("img").join("logo.svg")).unwrap(), "<svg/>");
+
+    // a file where the folder should go is never replaced
+    std::fs::write(served.join("doc"), "fichier").unwrap();
+    std::fs::create_dir_all(local.path().join("doc")).unwrap();
+    let e = upload_tree(files, &local.path().join("doc"), "/", true, &|_, _| {}).await.err();
+    assert!(matches!(e, Some(AppError::Config(_))), "{e:?}");
+    assert_eq!(std::fs::read_to_string(served.join("doc")).unwrap(), "fichier");
+}
+
+#[tokio::test]
+async fn folder_merge_sftp_and_ftp() {
+    use orbiterm_lib::commands::Files;
+    let root = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let m = ServerManager::new(dir.path().to_path_buf());
+
+    let port = m.start_with(cfg(ServerKind::Ssh, root.path()), "mdp-ssh".into()).await.unwrap();
+    let prompter: orbiterm_lib::ssh::HostKeyPrompter = Arc::new(|_| Box::pin(async { true }));
+    let p = ConnectParams::simple("127.0.0.1", port, "orbi", Credentials::Password("mdp-ssh".into()), dir.path().join("known_hosts"));
+    let conn = SshConnection::connect(p, prompter, Arc::new(|_| {}), Arc::new(|_| {})).await.expect("ssh login");
+    folder_merge(&Files::Sftp(conn.sftp().await.unwrap()), root.path()).await;
+    conn.disconnect().await;
+    m.stop(ServerKind::Ssh).await;
+
+    let root = tempfile::tempdir().unwrap();
+    let port = m.start_with(cfg(ServerKind::Ftp, root.path()), "s3cret".into()).await.unwrap();
+    let c = Arc::new(FtpConnection::connect(ftp(port, "orbi", "s3cret")).await.expect("login"));
+    folder_merge(&Files::Ftp(c.clone()), root.path()).await;
+    c.close().await;
+    m.stop(ServerKind::Ftp).await;
+}

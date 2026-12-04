@@ -42,6 +42,9 @@ pub enum AppError {
     Conn(String),
     #[error("Non pris en charge : {0}")]
     Unsupported(String),
+    /// the destination of a transfer is already there (the interface may ask to replace it)
+    #[error("{0} existe déjà")]
+    Exists(String),
     #[error("E/S : {0}")]
     Io(#[from] std::io::Error),
 }
@@ -66,6 +69,7 @@ impl AppError {
             AppError::Sftp(_) => "sftp",
             AppError::Conn(_) => "conn",
             AppError::Unsupported(_) => "unsupported",
+            AppError::Exists(_) => "exists",
             AppError::Io(_) => "io",
         }
     }

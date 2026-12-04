@@ -185,13 +185,42 @@
     if (!items.length) return;
     const dir = testPick()?.dir ?? localDir?.() ?? (await open({ directory: true, title: "Télécharger dans…" }));
     if (typeof dir !== "string") return;
-    for (const e of items) await downloadOne(e, dir);
+    const merge = mergeAsker(items.length > 1);
+    for (const e of items) await downloadOne(e, dir, merge);
   }
-  async function downloadOne(e: Entry, dir: string) {
+
+  /** Asks once per transfer batch whether folders already at the destination are merged
+   *  (files already there replaced, the others kept), as FileZilla or MobaXterm do. */
+  function mergeAsker(many = false) {
+    let answer: boolean | undefined;
+    return async (what: string) =>
+      (answer ??= await confirm(
+        `${what} existe déjà. Fusionner les dossiers et remplacer les fichiers déjà présents${many ? " (pour toute cette sélection)" : ""} ?`,
+      ));
+  }
+  type Merge = ReturnType<typeof mergeAsker>;
+
+  /** Runs a folder transfer; when the folder is already there, asks to merge and runs it again. */
+  async function withMerge<T>(run: (replace: boolean) => Promise<T>, name: string, merge: Merge): Promise<T | null> {
+    try {
+      return await run(false);
+    } catch (err) {
+      if (asApiError(err).kind !== "exists") throw err;
+      if (!(await merge(`« ${name} »`))) return null;
+      return await run(true);
+    }
+  }
+
+  async function downloadOne(e: Entry, dir: string, merge: Merge = mergeAsker()) {
     const t = newTransfer(`⬇ ${e.name}${e.kind === "dir" ? "/" : ""}`);
     try {
       if (e.kind === "dir") {
-        const r = await api.sftpDownloadDir(connId, e.path, dir, t.id);
+        const r = await withMerge((replace) => api.sftpDownloadDir(connId, e.path, dir, t.id, replace), e.name, merge);
+        if (!r) {
+          t.state = "err";
+          t.msg = "annulé : le dossier existe déjà sur ce poste";
+          return;
+        }
         t.msg = `${r.files} fichier(s), ${formatSize(r.bytes)}${r.skipped ? ` — ${r.skipped} lien(s) ignoré(s)` : ""}`;
       } else await api.sftpDownload(connId, e.path, dir, t.id);
       finish(t);
@@ -204,13 +233,19 @@
 
   export async function uploadFiles(files: string[]) {
     const target = path;
+    const merge = mergeAsker(files.length > 1);
     for (const f of files) {
       const name = f.split(/[\\/]/).pop() ?? f;
       const isDir = (await api.localKind(f).catch(() => "file")) === "dir";
       const t = newTransfer(`⬆ ${name}${isDir ? "/" : ""}`);
       try {
         if (isDir) {
-          const r = await api.sftpUploadDir(connId, f, target, t.id);
+          const r = await withMerge((replace) => api.sftpUploadDir(connId, f, target, t.id, replace), name, merge);
+          if (!r) {
+            t.state = "err";
+            t.msg = "annulé : le dossier existe déjà sur le serveur";
+            continue;
+          }
           t.msg = `${r.files} fichier(s), ${formatSize(r.bytes)}${r.skipped ? ` — ${r.skipped} élément(s) ignoré(s)` : ""}`;
         } else await api.sftpUpload(connId, f, target, t.id);
         finish(t);

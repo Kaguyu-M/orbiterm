@@ -81,7 +81,7 @@ pub enum MonitorSlot {
 }
 
 /// Remote file access of a tab: SFTP (SSH sessions), shell + SCP (SSH without SFTP) or FTP.
-enum Files {
+pub enum Files {
     Sftp(Arc<russh_sftp::client::SftpSession>),
     Scp(Arc<SshConnection>),
     Ftp(Arc<FtpConnection>),
@@ -1798,7 +1798,9 @@ fn local_under(base: &std::path::Path, rel: &str) -> AppResult<PathBuf> {
     Ok(p)
 }
 
-/// Downloads a remote folder (recursively) into `local_dir`/<folder name>.
+/// Downloads a remote folder (recursively) into `local_dir`/<folder name>. When that folder
+/// is already there, fails with `Exists` unless `replace`: the trees are then merged, files
+/// already present replaced, the others kept.
 #[tauri::command]
 pub async fn sftp_download_dir(
     app: AppHandle,
@@ -1807,20 +1809,36 @@ pub async fn sftp_download_dir(
     remote: String,
     local_dir: String,
     transfer_id: String,
+    replace: Option<bool>,
 ) -> AppResult<TreeTransfer> {
     let files = state.files(&conn_id).await?;
+    download_tree(&files, &remote, std::path::Path::new(&local_dir), replace.unwrap_or(false), &progress_emitter(app, transfer_id)).await
+}
+
+/// Body of `sftp_download_dir` (see there).
+pub async fn download_tree(
+    files: &Files,
+    remote: &str,
+    local_dir: &std::path::Path,
+    replace: bool,
+    progress: &(dyn Fn(u64, u64) + Send + Sync),
+) -> AppResult<TreeTransfer> {
     let name = remote.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string();
-    let target = sftp::safe_local_join(std::path::Path::new(&local_dir), &name)?;
+    let target = sftp::safe_local_join(local_dir, &name)?;
     if target.exists() {
-        return Err(AppError::Config(format!("{} existe déjà sur ce poste", target.display())));
+        if !target.is_dir() {
+            return Err(AppError::Config(format!("{} existe déjà sur ce poste et n'est pas un dossier", target.display())));
+        }
+        if !replace {
+            return Err(AppError::Exists(format!("{} (sur ce poste)", target.display())));
+        }
     }
-    let (dirs, list, skipped) = remote_tree(&files, &remote).await?;
+    let (dirs, list, skipped) = remote_tree(files, remote).await?;
     let total: u64 = list.iter().map(|f| f.2).sum();
     std::fs::create_dir_all(&target)?;
     for d in &dirs {
         std::fs::create_dir_all(local_under(&target, d)?)?;
     }
-    let progress = progress_emitter(app, transfer_id);
     let mut done = 0u64;
     for (rel, path, size) in &list {
         let local = local_under(&target, rel)?;
@@ -1832,7 +1850,9 @@ pub async fn sftp_download_dir(
     Ok(TreeTransfer { target: target.to_string_lossy().into_owned(), files: list.len() as u32, bytes: total, skipped })
 }
 
-/// Uploads a local folder (recursively) into `remote_dir`/<folder name>.
+/// Uploads a local folder (recursively) into `remote_dir`/<folder name>. When that folder
+/// is already on the server, fails with `Exists` unless `replace`: the trees are then merged,
+/// files already present replaced, the others kept (as FileZilla or MobaXterm do).
 #[tauri::command]
 pub async fn sftp_upload_dir(
     app: AppHandle,
@@ -1841,13 +1861,34 @@ pub async fn sftp_upload_dir(
     local: String,
     remote_dir: String,
     transfer_id: String,
+    replace: Option<bool>,
 ) -> AppResult<TreeTransfer> {
     let files = state.files(&conn_id).await?;
-    let root = PathBuf::from(&local);
-    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or_else(|| AppError::InvalidPath(local.clone()))?;
-    let target = sftp::remote_join(&remote_dir, &name);
-    if files.list(&remote_dir).await?.iter().any(|e| e.name == name) {
-        return Err(AppError::Config(format!("{target} existe déjà sur le serveur")));
+    upload_tree(&files, std::path::Path::new(&local), &remote_dir, replace.unwrap_or(false), &progress_emitter(app, transfer_id)).await
+}
+
+/// Body of `sftp_upload_dir` (see there).
+pub async fn upload_tree(
+    files: &Files,
+    local: &std::path::Path,
+    remote_dir: &str,
+    replace: bool,
+    progress: &(dyn Fn(u64, u64) + Send + Sync),
+) -> AppResult<TreeTransfer> {
+    let root = local.to_path_buf();
+    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or_else(|| AppError::InvalidPath(local.display().to_string()))?;
+    let target = sftp::remote_join(remote_dir, &name);
+    // folders already on the server when merging: not created again
+    let mut existing = std::collections::HashSet::new();
+    if let Some(e) = files.list(remote_dir).await?.into_iter().find(|e| e.name == name) {
+        if e.kind != "dir" {
+            return Err(AppError::Config(format!("{target} existe déjà sur le serveur et n'est pas un dossier")));
+        }
+        if !replace {
+            return Err(AppError::Exists(format!("{target} (sur le serveur)")));
+        }
+        existing.insert(String::new());
+        existing.extend(remote_tree(files, &target).await?.0);
     }
     // local tree (symbolic links left out)
     let (mut dirs, mut list, mut skipped) = (Vec::new(), Vec::new(), 0u32);
@@ -1869,12 +1910,13 @@ pub async fn sftp_upload_dir(
         }
     }
     let total: u64 = list.iter().map(|f| f.2).sum();
-    files.mkdir(&target).await?;
+    if !existing.contains("") {
+        files.mkdir(&target).await?;
+    }
     dirs.sort();
-    for d in &dirs {
+    for d in dirs.iter().filter(|d| !existing.contains(*d)) {
         files.mkdir(&format!("{target}/{d}")).await?;
     }
-    let progress = progress_emitter(app, transfer_id);
     let mut done = 0u64;
     for (rel, path, size) in &list {
         let base = done;

@@ -410,10 +410,11 @@ export const api = {
   sftpRemove: (connId: string, path: string) => invoke<void>("sftp_remove", { connId, path }),
   sftpChmod: (connId: string, path: string, mode: number) => invoke<void>("sftp_chmod", { connId, path, mode }),
   sftpTouch: (connId: string, path: string) => invoke<void>("sftp_touch", { connId, path }),
-  sftpDownloadDir: (connId: string, remote: string, localDir: string, transferId: string) =>
-    invoke<TreeTransfer>("sftp_download_dir", { connId, remote, localDir, transferId }),
-  sftpUploadDir: (connId: string, local: string, remoteDir: string, transferId: string) =>
-    invoke<TreeTransfer>("sftp_upload_dir", { connId, local, remoteDir, transferId }),
+  /** replace: merge into a folder already there (files present replaced); otherwise error kind "exists" */
+  sftpDownloadDir: (connId: string, remote: string, localDir: string, transferId: string, replace = false) =>
+    invoke<TreeTransfer>("sftp_download_dir", { connId, remote, localDir, transferId, replace }),
+  sftpUploadDir: (connId: string, local: string, remoteDir: string, transferId: string, replace = false) =>
+    invoke<TreeTransfer>("sftp_upload_dir", { connId, local, remoteDir, transferId, replace }),
   sftpOpenExternal: (connId: string, remote: string) => invoke<string>("sftp_open_external", { connId, remote }),
   localKind: (path: string) => invoke<"file" | "dir" | "other">("local_kind", { path }),
   localList: (path: string) => invoke<LocalListing>("local_list", { path }),
