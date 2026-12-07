@@ -67,7 +67,7 @@ cd src-tauri && cargo test --test exp_xxx -- --ignored --nocapture   # expérien
 - winget : PR microsoft/winget-pkgs en attente de modération (paquet `Kaguyu-M.Orbiterm`) ; ensuite
   `wingetcreate update` pour chaque version. AUR : l'étape existe dans `release.yml`, inactive tant que le
   secret `AUR_SSH_KEY` n'existe pas.
-- Signature Windows (Authenticode, SignPath Foundation) : active quand la variable de dépôt
+- Signature Windows (Authenticode, SignPath ; Foundation refusée le 2026-12-07, projet trop peu connu) : active quand la variable de dépôt
   `SIGNPATH_ORGANIZATION_ID` existe (+ secret `SIGNPATH_API_TOKEN`), voir `packaging/signpath/README.md`.
   Chaque publication fait alors **deux demandes de signature** (programme puis installateur) que le
   propriétaire doit approuver dans SignPath : le job Windows attend jusqu'à 1 h par demande, le prévenir.

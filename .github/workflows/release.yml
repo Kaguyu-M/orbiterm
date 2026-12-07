@@ -267,8 +267,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            # the download page must say who signs the Windows files (SignPath Foundation rules)
-            gh release create "$TAG" dist/* --title "Orbiterm ${TAG#v}" --generate-notes --verify-tag               --notes "Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) — [code signing policy](https://github.com/${GH_REPO}#code-signing-policy-signature-du-code)."
+            gh release create "$TAG" dist/* --title "Orbiterm ${TAG#v}" --generate-notes --verify-tag
           fi
 
   repos:

@@ -213,15 +213,13 @@ tools/rdp-test-server/              serveur RDP de test (projet Cargo séparé)
 src-tauri/tests/                    tests de bout en bout
 ```
 
-## Code signing policy (signature du code)
+## Signature et intégrité des fichiers
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-- Sous Windows (dès que le projet est accepté par SignPath Foundation : demande en cours), le programme `orbiterm.exe` et l'installateur sont signés (Authenticode) lors de la publication, par le workflow [`release.yml`](.github/workflows/release.yml), uniquement à partir du code de ce dépôt compilé sur les serveurs de GitHub. Détails : [packaging/signpath](packaging/signpath/README.md).
-- Les dépôts APT / DNF / pacman sont signés avec la clé GPG du projet ; la liste des empreintes de chaque publication (`SHA256SUMS.txt`) est signée (Ed25519) et vérifiée par la mise à jour intégrée.
-- Rôles :
-  - auteurs (committers) et relecteurs (reviewers) : [Kaguyu-M](https://github.com/Kaguyu-M) — toute contribution extérieure (pull request) est relue avant d'être intégrée ;
-  - approbateur des signatures (approver) : [Kaguyu-M](https://github.com/Kaguyu-M) — chaque signature d'une publication est approuvée à la main.
+- Toutes les versions sont compilées sur les serveurs de GitHub (workflow [`release.yml`](.github/workflows/release.yml)), uniquement à partir du code de ce dépôt.
+- Windows : le programme et l'installateur **ne sont pas encore signés** (Authenticode) ; au premier lancement, Windows SmartScreen peut afficher « éditeur inconnu ». La publication sait déjà les signer dès qu'un certificat sera disponible (voir [packaging/signpath](packaging/signpath/README.md)).
+- La liste des empreintes de chaque publication (`SHA256SUMS.txt`) est signée (Ed25519) et vérifiée par la mise à jour intégrée, qui refuse un fichier modifié.
+- Les dépôts APT / DNF / pacman sont signés avec la clé GPG du projet.
+- Auteur et relecteur : [Kaguyu-M](https://github.com/Kaguyu-M) — toute contribution extérieure (pull request) est relue avant d'être intégrée.
 
 ## Confidentialité (privacy policy)
 
