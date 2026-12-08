@@ -86,6 +86,9 @@ ironrdp-mstsgu = { version = "0.1", features = ["native-tls"] }
 # a lost packet no longer freezes the whole picture the way TCP does (VPN, Wi-Fi). TLS of the
 # UDP channel: rustls with aws-lc, the provider rustls already uses here (reqwest, libunftp)
 ironrdp-rdpeudp-tokio = { version = "0.2", features = ["rustls-aws-lc-rs"] }
+# TLS of the whole process with ring (see crate::tls_provider): aws-lc aborted the program now and
+# then while making the key share of the RDP UDP channel
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 ironrdp-rdpeudp = "0.1"
 ironrdp-rdpemt = "0.1"
 x509-cert = "0.3"

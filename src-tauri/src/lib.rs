@@ -103,7 +103,16 @@ fn web_data_dir() -> Option<std::path::PathBuf> {
     Some(base.join("com.orbiterm.app"))
 }
 
+/// Makes ring the TLS provider of the process, before any TLS connection (RDP, updates, FTP
+/// server). aws-lc (also built in, required by other libraries) aborted the whole program
+/// about once in ten RDP connections to Windows, while making the TLS key share of the UDP
+/// channel. Several calls are harmless.
+pub fn tls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 pub fn run() {
+    tls_provider();
     // keyboard hook helper of the remote desktop's Windows shortcuts (see keyhook.rs)
     #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some(keyhook::HELPER_ARG) {

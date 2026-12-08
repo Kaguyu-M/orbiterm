@@ -679,6 +679,7 @@ type Framed = ironrdp_tokio::TokioFramed<Box<dyn AsyncReadWrite + Unpin + Send +
 /// IronRDP's futures are not `Send`: everything runs on a dedicated thread with its own
 /// single-threaded runtime; the outcome of the logon comes back through a oneshot.
 pub async fn connect(p: RdpParams, prompter: HostKeyPrompter, on_close: CloseSink) -> AppResult<RdpSession> {
+    crate::tls_provider();
     let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<AppResult<(u16, String, (u16, u16))>>();
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let loop_tx = cmd_tx.clone();
@@ -1371,6 +1372,13 @@ fn send_frame(viewer: &mut Option<Viewer>, image: &DecodedImage, dirty: &mut Dir
     emit(viewer, Message::binary(end));
 }
 
+/// Whether the Soft-Sync response switched dynamic channels to the reliable UDP tunnel.
+fn udp_switched(stage: &mut ironrdp_session::ActiveStage) -> bool {
+    stage
+        .get_svc_processor::<ironrdp_dvc::DrdynvcClient>()
+        .is_some_and(|d| d.switched_to_tunnel(ironrdp_dvc::pdu::SoftSyncTunnelType::RELIABLE_UDP))
+}
+
 /// One step of the Deactivation-Reactivation sequence (server-initiated, e.g. xrdp after
 /// the logon, or after a resolution change).
 ///
@@ -1522,6 +1530,10 @@ async fn active_session(
         stage.enable_reliable_udp_dvc_tunnel().map_err(|e| e.to_string())?;
     }
     let mut udp_logged = false;
+    // UDP tunnel data that arrived before the Soft-Sync request (on TCP) switched channels to
+    // the tunnel: the two transports race, and Windows may open a channel on the tunnel
+    // first. Kept, then processed once the switch is done (it was a fatal error).
+    let mut udp_early: Vec<Vec<u8>> = Vec::new();
     let mut udp_meter = crate::rdp_udp::Meter::default();
     // transport last announced to the tab
     let mut udp_shown = false;
@@ -1549,6 +1561,7 @@ async fn active_session(
     }
 
     loop {
+        let replay_udp = !udp_early.is_empty() && udp_switched(&mut stage);
         let outputs = tokio::select! {
             // keyboard and mouse first: a busy server connection never delays them
             biased;
@@ -1784,6 +1797,10 @@ async fn active_session(
                 out
             }
             m = async {
+                if replay_udp {
+                    // nothing new: wakes the branch below to process the early data
+                    return Some(ironrdp_rdpeudp_tokio::TunnelMessage { sub_headers: Vec::new(), data: Vec::new() });
+                }
                 match udp.as_mut() {
                     Some(t) => t.recv_message().await,
                     None => std::future::pending().await,
@@ -1818,10 +1835,20 @@ async fn active_session(
                         emit(&mut viewer, Message::binary(l.clone()));
                     }
                 }
-                let data = m.data;
-                if data.is_empty() {
-                    continue;
+                let switched = udp_switched(&mut stage);
+                let mut queue = if switched { std::mem::take(&mut udp_early) } else { Vec::new() };
+                if !m.data.is_empty() {
+                    if switched {
+                        queue.push(m.data);
+                    } else if udp_early.len() < 1024 {
+                        log::debug!("RDP : données UDP reçues avant le basculement Soft-Sync, mises de côté");
+                        udp_early.push(m.data);
+                    } else {
+                        return Err("transport UDP : trop de données avant le basculement Soft-Sync".into());
+                    }
                 }
+                let mut outs = Vec::new();
+                for data in queue {
                 wire.bytes += data.len() as u64;
                 let (batch, out) = stage
                     .process_dvc_tunnel(&mut image, ironrdp_dvc::pdu::SoftSyncTunnelType::RELIABLE_UDP, &data)
@@ -1843,7 +1870,9 @@ async fn active_session(
                 if wire.mode == 0 && wire.bytes < 4 << 20 {
                     wire.mode = picture_mode(&stage);
                 }
-                out
+                outs.extend(out);
+                }
+                outs
             }
             _ = flush.tick() => {
                 if !typing.is_empty() {

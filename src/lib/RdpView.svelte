@@ -642,7 +642,7 @@
   <div class="bar">
     <Icon name="rdp" size={16} />
     <span class="title">{tab.title}</span>
-    <span class="dim">{desk.w ? `${desk.w}×${desk.h}` : ""}{statText ? ` · ${statText}` : ""}</span>
+    <span class="dim info" title={statText || undefined}>{desk.w ? `${desk.w}×${desk.h}` : ""}{statText ? ` · ${statText}` : ""}</span>
     <button title="Envoyer Ctrl+Alt+Suppr" disabled={!connected} onclick={() => { send({ t: "cad" }); canvas.focus(); }}>Ctrl+Alt+Suppr</button>
     <button title="Taper le texte du presse-papiers local dans la session" disabled={!connected} onclick={pasteText}>
       <Icon name="copy" size={14} /> Coller le texte
@@ -827,6 +827,16 @@
   .dim {
     color: var(--muted);
     margin-right: 6px;
+  }
+  /* one line whatever the statistics say: a bar that grows by a line shrinks the desktop,
+     which the server then resizes again and again */
+  .info {
+    /* only the room the buttons leave: their layout never depends on this text */
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .state {
     color: var(--muted);
