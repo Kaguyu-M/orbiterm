@@ -388,7 +388,13 @@ export const api = {
   sessionsExport: (path: string, sessions: string[], folder: string | null) => invoke<number>("sessions_export", { path, sessions, folder }),
   sessionsImport: (path: string, folder: string) =>
     invoke<{ sessions: number; folders: number; macros: number; tunnels: number; skipped: number }>("sessions_import", { path, folder }),
-  updateMode: () => invoke<{ kind: "installer" | "scoop" | "portable" | "deb" | "rpm" | "nix" | "other"; hint: string }>("update_mode"),
+  /** latest: the version to install (makes the suggested command exact, e.g. the tag of a NixOS archive) */
+  updateMode: (latest?: string) =>
+    invoke<{
+      kind: "installer" | "scoop" | "portable" | "deb" | "rpm" | "pacman" | "nixos" | "nix-profile" | "home-manager" | "nix-run" | "other";
+      hint: string;
+      note: string;
+    }>("update_mode", { latest }),
   updateDownload: (version: string) => invoke<void>("update_download", { version }),
   updateLaunch: () => invoke<void>("update_launch"),
   /** local image as a data: URL (terminal background) */

@@ -40,42 +40,152 @@ pub fn signed_by(data: &[u8], sig_b64: &str, key_b64: &str) -> bool {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct UpdateMode {
-    /// "installer" (updated by the application), "scoop", "portable", "deb", "rpm", "nix", "other"
+    /// "installer" (updated by the application), "scoop", "portable", "deb", "rpm", "pacman",
+    /// "nixos" (NixOS configuration), "nix-profile", "home-manager", "nix-run", "other"
     pub kind: &'static str,
     /// command to run when the application cannot update itself ("" = none to suggest)
-    pub hint: &'static str,
+    pub hint: String,
+    /// what the command changes, e.g. the file of the NixOS configuration ("" = nothing to add)
+    pub note: String,
 }
 
-/// How this copy of Orbiterm was installed, from the place of its executable.
-pub fn mode() -> UpdateMode {
+/// What `mode_of` looks at on this computer (replaced in the tests).
+pub struct Probe<'a> {
+    pub exists: &'a dyn Fn(&str) -> bool,
+    pub read: &'a dyn Fn(&str) -> Option<String>,
+    /// files directly inside a folder (full paths)
+    pub list: &'a dyn Fn(&str) -> Vec<String>,
+    pub home: String,
+    pub user: String,
+}
+
+/// How this copy of Orbiterm was installed, from the place of its executable; `latest` (the
+/// version to install, when known) makes the commands exact, e.g. the tag of a NixOS archive.
+pub fn mode(latest: Option<&str>) -> UpdateMode {
     let exe = std::env::current_exe().unwrap_or_default();
-    mode_of(&exe, |p| std::path::Path::new(p).exists())
+    let probe = Probe {
+        exists: &|p| std::path::Path::new(p).exists(),
+        read: &|p| std::fs::read_to_string(p).ok(),
+        list: &|d| {
+            std::fs::read_dir(d)
+                .map(|r| r.flatten().map(|e| e.path().to_string_lossy().into_owned()).collect())
+                .unwrap_or_default()
+        },
+        home: std::env::var("HOME").unwrap_or_default(),
+        user: std::env::var("USER").unwrap_or_default(),
+    };
+    mode_of(&exe, &probe, latest.filter(|v| valid_version(v)))
 }
 
-fn mode_of(exe: &std::path::Path, exists: impl Fn(&str) -> bool) -> UpdateMode {
+fn m(kind: &'static str, hint: impl Into<String>, note: impl Into<String>) -> UpdateMode {
+    UpdateMode { kind, hint: hint.into(), note: note.into() }
+}
+
+fn mode_of(exe: &std::path::Path, probe: &Probe, latest: Option<&str>) -> UpdateMode {
     let path = exe.to_string_lossy().replace('\\', "/").to_lowercase();
-    let m = |kind, hint| UpdateMode { kind, hint };
+    let exists = probe.exists;
     if cfg!(windows) {
         if path.contains("/scoop/apps/") {
-            return m("scoop", "scoop update orbiterm");
+            return m("scoop", "scoop update orbiterm", "");
         }
         // the installer writes its uninstaller next to the program
         let uninstall = exe.with_file_name("uninstall.exe");
         if exists(&uninstall.to_string_lossy()) {
-            return m("installer", "");
+            return m("installer", "", "");
         }
-        return m("portable", "");
+        return m("portable", "", "");
     }
     if path.starts_with("/nix/store/") {
-        return m("nix", "nix flake update");
+        return nix_mode(probe, latest);
     }
     if exists("/var/lib/dpkg/info/orbiterm.list") {
-        return m("deb", "sudo apt update && sudo apt install --only-upgrade orbiterm");
+        return m("deb", "sudo apt update && sudo apt install --only-upgrade orbiterm", "");
+    }
+    if path.starts_with("/usr/") && (probe.list)("/var/lib/pacman/local").iter().any(|d| d.rsplit('/').next().is_some_and(|n| n.starts_with("orbiterm"))) {
+        return m("pacman", "sudo pacman -Syu", "");
     }
     if path.starts_with("/usr/") && (exists("/usr/bin/dnf") || exists("/usr/bin/rpm")) {
-        return m("rpm", "sudo dnf upgrade --refresh orbiterm");
+        return m("rpm", "sudo dnf upgrade --refresh orbiterm", "");
     }
-    m("other", "")
+    m("other", "", "")
+}
+
+const ARCHIVE: &str = "kaguyu-m/orbiterm/archive/";
+
+/// Nix: which tool put this copy here (profile, NixOS configuration, Home Manager, `nix run`).
+fn nix_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
+    let home = probe.home.trim_end_matches('/');
+    let in_profile = [format!("{home}/.nix-profile/manifest.json"), format!("{home}/.local/state/nix/profile/manifest.json")]
+        .iter()
+        .any(|f| (probe.read)(f).is_some_and(|t| t.contains("orbiterm")));
+    if in_profile {
+        return m("nix-profile", "nix profile upgrade orbiterm", "");
+    }
+    let system = (probe.exists)("/run/current-system/sw/bin/orbiterm") || (probe.exists)(&format!("/etc/profiles/per-user/{}/bin/orbiterm", probe.user));
+    if system {
+        return nixos_mode(probe, latest);
+    }
+    if (probe.exists)(&format!("{home}/.nix-profile/bin/orbiterm")) || (probe.exists)(&format!("{home}/.local/state/nix/profile/bin/orbiterm")) {
+        return m(
+            "home-manager",
+            "nix flake update orbiterm && home-manager switch",
+            "dans le dossier de votre configuration Home Manager (sans flake : home-manager switch suffit si elle suit la branche main)",
+        );
+    }
+    m("nix-run", "nix run --refresh github:Kaguyu-M/orbiterm", "")
+}
+
+/// NixOS: the archive named in /etc/nixos (configuration without flake) or the flake input.
+fn nixos_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
+    let mut files: Vec<String> = Vec::new();
+    for f in (probe.list)("/etc/nixos") {
+        if f.ends_with(".nix") {
+            files.push(f);
+        } else {
+            files.extend((probe.list)(&f).into_iter().filter(|g| g.ends_with(".nix")));
+        }
+    }
+    files.sort();
+    for f in &files {
+        let Some(text) = (probe.read)(f) else { continue };
+        let Some(i) = text.to_lowercase().find(ARCHIVE) else { continue };
+        let rest = &text[i + ARCHIVE.len()..];
+        let Some(r) = rest.split(".tar.gz").next().filter(|r| !r.is_empty() && r.len() < 60 && !r.contains(['"', '\n', ' ', '\''])) else {
+            continue;
+        };
+        let rebuild = "sudo nixos-rebuild switch";
+        let pinned = r.strip_prefix('v').is_some_and(valid_version);
+        if !pinned {
+            // a branch (main): the archive is fetched again once it is older than the cache delay
+            return m("nixos", format!("{rebuild} --option tarball-ttl 0"), format!("{f} suit la branche « {r} » : la reconstruction reprend la dernière version"));
+        }
+        let Some(v) = latest else {
+            return m("nixos", "", format!("dans {f}, remplacez « {r} » par l'étiquette de la nouvelle version, puis {rebuild}"));
+        };
+        if r == format!("v{v}") {
+            return m("nixos", rebuild, format!("{f} désigne déjà la v{v} : il reste à reconstruire le système"));
+        }
+        let (old, new) = (format!("archive/{r}.tar.gz"), format!("archive/v{v}.tar.gz"));
+        let edit = format!("sudo sed -i -e 's|{old}|{new}|'");
+        // a hash pinned next to the address (fetchTarball { url; sha256; }) must follow
+        let window: String = rest.chars().take(300).collect();
+        let hash = window.split("sha256").nth(1).and_then(|h| h.split('"').nth(1)).filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || "+/=-".contains(c)));
+        let note = format!("{f} : {r} → v{v}");
+        return match hash {
+            Some(h) => m(
+                "nixos",
+                format!("h=$(nix-prefetch-url --unpack https://github.com/Kaguyu-M/orbiterm/{new}) && {edit} -e \"s|{h}|$h|\" {f} && {rebuild}"),
+                format!("{note} (et son empreinte sha256)"),
+            ),
+            None => m("nixos", format!("{edit} {f} && {rebuild}"), note),
+        };
+    }
+    if (probe.exists)("/etc/nixos/flake.nix") {
+        let input = (probe.read)("/etc/nixos/flake.lock").is_some_and(|t| t.contains("\"orbiterm\""));
+        let update = if input { "sudo nix flake update orbiterm" } else { "sudo nix flake update" };
+        return m("nixos", format!("cd /etc/nixos && {update} && sudo nixos-rebuild switch"), "");
+    }
+    m("nixos", "", "mettez à jour la source d'Orbiterm dans votre configuration NixOS (entrée du flake ou archive), puis sudo nixos-rebuild switch")
 }
 
 /// "0.8.4": digits and dots only (the version goes into a download address).
@@ -266,24 +376,103 @@ mod tests {
         assert!(ed25519_dalek::VerifyingKey::from_bytes(&k.try_into().expect("32 octets")).is_ok());
     }
 
+    /// A fake computer: `files` = (path, content); folders are deduced from the paths.
+    fn on(files: &[(&str, &str)], test: impl FnOnce(&Probe)) {
+        let files: Vec<(String, String)> = files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let exists = |p: &str| files.iter().any(|(f, _)| f == p || f.starts_with(&format!("{p}/")));
+        let read = |p: &str| files.iter().find(|(f, _)| f == p).map(|(_, t)| t.clone());
+        let list = |d: &str| {
+            let mut out: Vec<String> = files
+                .iter()
+                .filter_map(|(f, _)| f.strip_prefix(&format!("{d}/")).map(|r| format!("{d}/{}", r.split('/').next().unwrap_or(""))))
+                .collect();
+            out.dedup();
+            out
+        };
+        test(&Probe { exists: &exists, read: &read, list: &list, home: "/home/raph".into(), user: "raph".into() });
+    }
+
     #[cfg(windows)]
     #[test]
     fn install_kind_windows() {
         let p = std::path::Path::new;
-        let none = |_: &str| false;
-        assert_eq!(mode_of(p(r"C:\Users\x\scoop\apps\orbiterm\current\orbiterm.exe"), none).kind, "scoop");
-        assert_eq!(mode_of(p(r"C:\Outils\Orbiterm\orbiterm.exe"), none).kind, "portable");
-        let m = mode_of(p(r"C:\Users\x\AppData\Local\Orbiterm\orbiterm.exe"), |f| f.ends_with(r"Orbiterm\uninstall.exe"));
-        assert_eq!(m, UpdateMode { kind: "installer", hint: "" });
+        on(&[], |probe| {
+            assert_eq!(mode_of(p(r"C:\Users\x\scoop\apps\orbiterm\current\orbiterm.exe"), probe, None).kind, "scoop");
+            assert_eq!(mode_of(p(r"C:\Outils\Orbiterm\orbiterm.exe"), probe, None).kind, "portable");
+        });
+        on(&[(r"C:\Users\x\AppData\Local\Orbiterm\uninstall.exe", "")], |probe| {
+            let r = mode_of(p(r"C:\Users\x\AppData\Local\Orbiterm\orbiterm.exe"), probe, None);
+            assert_eq!(r, m("installer", "", ""));
+        });
     }
 
     #[cfg(not(windows))]
     #[test]
     fn install_kind_linux() {
         let p = std::path::Path::new;
-        assert_eq!(mode_of(p("/nix/store/abc-orbiterm/bin/orbiterm"), |_| false).kind, "nix");
-        assert_eq!(mode_of(p("/usr/bin/orbiterm"), |f| f == "/var/lib/dpkg/info/orbiterm.list").kind, "deb");
-        assert_eq!(mode_of(p("/usr/bin/orbiterm"), |f| f == "/usr/bin/dnf").kind, "rpm");
-        assert_eq!(mode_of(p("/home/x/orbiterm"), |_| false).kind, "other");
+        on(&[("/var/lib/dpkg/info/orbiterm.list", "")], |probe| assert_eq!(mode_of(p("/usr/bin/orbiterm"), probe, None).kind, "deb"));
+        on(&[("/usr/bin/dnf", "")], |probe| assert_eq!(mode_of(p("/usr/bin/orbiterm"), probe, None).kind, "rpm"));
+        on(&[("/var/lib/pacman/local/orbiterm-bin-1.0.9-1/desc", ""), ("/usr/bin/rpm", "")], |probe| {
+            assert_eq!(mode_of(p("/usr/bin/orbiterm"), probe, None), m("pacman", "sudo pacman -Syu", ""))
+        });
+        on(&[], |probe| assert_eq!(mode_of(p("/home/x/orbiterm"), probe, None).kind, "other"));
+        on(&[], |probe| assert_eq!(mode_of(p("/nix/store/abc-orbiterm-1.0.8/bin/.orbiterm-wrapped"), probe, None).kind, "nix-run"));
+    }
+
+    const SYS: (&str, &str) = ("/run/current-system/sw/bin/orbiterm", "");
+
+    #[test]
+    fn nixos_pinned_archive() {
+        let conf = r#"{ config, pkgs, ... }:
+let
+  orbiterm = builtins.fetchTarball "https://github.com/Kaguyu-M/orbiterm/archive/v1.0.8.tar.gz";
+in { imports = [ "${orbiterm}/nix/module.nix" ]; programs.orbiterm.enable = true; }"#;
+        on(&[SYS, ("/etc/nixos/hardware-configuration.nix", "{ }"), ("/etc/nixos/configuration.nix", conf)], |probe| {
+            let r = nix_mode(probe, Some("1.0.9"));
+            assert_eq!(r.kind, "nixos");
+            assert_eq!(
+                r.hint,
+                "sudo sed -i -e 's|archive/v1.0.8.tar.gz|archive/v1.0.9.tar.gz|' /etc/nixos/configuration.nix && sudo nixos-rebuild switch"
+            );
+            assert_eq!(r.note, "/etc/nixos/configuration.nix : v1.0.8 → v1.0.9");
+            // already edited: only the rebuild is left
+            assert_eq!(nix_mode(probe, Some("1.0.8")).hint, "sudo nixos-rebuild switch");
+            assert_eq!(nix_mode(probe, None).hint, "");
+        });
+    }
+
+    #[test]
+    fn nixos_archive_with_hash_in_a_sub_folder() {
+        let conf = r#"{ imports = [ "${builtins.fetchTarball {
+    url = "https://github.com/Kaguyu-M/orbiterm/archive/v1.0.7.tar.gz";
+    sha256 = "0abcdefghijklmnopqrs1234567890abcdefghijklmnopqrstu";
+  }}/nix/module.nix" ]; }"#;
+        on(&[SYS, ("/etc/nixos/configuration.nix", "{ imports = [ ./apps ]; }"), ("/etc/nixos/apps/orbiterm.nix", conf)], |probe| {
+            let r = nix_mode(probe, Some("1.0.9"));
+            assert_eq!(
+                r.hint,
+                "h=$(nix-prefetch-url --unpack https://github.com/Kaguyu-M/orbiterm/archive/v1.0.9.tar.gz) && sudo sed -i -e 's|archive/v1.0.7.tar.gz|archive/v1.0.9.tar.gz|' -e \"s|0abcdefghijklmnopqrs1234567890abcdefghijklmnopqrstu|$h|\" /etc/nixos/apps/orbiterm.nix && sudo nixos-rebuild switch"
+            );
+        });
+    }
+
+    #[test]
+    fn nixos_branch_flake_profile_home_manager() {
+        let main = r#"let o = builtins.fetchTarball "https://github.com/Kaguyu-M/orbiterm/archive/main.tar.gz"; in { }"#;
+        on(&[SYS, ("/etc/nixos/configuration.nix", main)], |probe| {
+            assert_eq!(nix_mode(probe, Some("1.0.9")).hint, "sudo nixos-rebuild switch --option tarball-ttl 0");
+        });
+        let lock = r#"{ "nodes": { "orbiterm": { "locked": {} } } }"#;
+        on(&[SYS, ("/etc/nixos/configuration.nix", "{ }"), ("/etc/nixos/flake.nix", "{ }"), ("/etc/nixos/flake.lock", lock)], |probe| {
+            assert_eq!(nix_mode(probe, Some("1.0.9")).hint, "cd /etc/nixos && sudo nix flake update orbiterm && sudo nixos-rebuild switch");
+        });
+        // Home Manager as a NixOS module: the system is rebuilt
+        on(&[("/etc/profiles/per-user/raph/bin/orbiterm", ""), ("/etc/nixos/flake.nix", "{ }")], |probe| {
+            assert_eq!(nix_mode(probe, None).hint, "cd /etc/nixos && sudo nix flake update && sudo nixos-rebuild switch");
+        });
+        on(&[("/home/raph/.nix-profile/manifest.json", r#"{"elements":{"orbiterm":{}}}"#), SYS], |probe| {
+            assert_eq!(nix_mode(probe, None), m("nix-profile", "nix profile upgrade orbiterm", ""));
+        });
+        on(&[("/home/raph/.nix-profile/bin/orbiterm", "")], |probe| assert_eq!(nix_mode(probe, None).kind, "home-manager"));
     }
 }

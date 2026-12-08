@@ -92,7 +92,7 @@ in
 puis `sudo nixos-rebuild switch`. Orbiterm est compilé sur la machine (une vingtaine de minutes la première fois) ;
 chaque `nixos-rebuild switch` reprend ensuite la dernière version publiée (l'archive est revérifiée au bout d'une heure).
 
-Mises à jour : `scoop update`, `apt upgrade`, `dnf upgrade`, `pacman -Syu`, `nix profile upgrade`.
+Mises à jour : `scoop update`, `apt upgrade`, `dnf upgrade`, `pacman -Syu`, `nix profile upgrade` ; NixOS avec flake : `sudo nix flake update orbiterm` puis `sudo nixos-rebuild switch` ; NixOS sans flake : remplacer l'étiquette de l'archive (`v1.0.8` → `v1.0.9`) dans la configuration, ou avec `main.tar.gz` : `sudo nixos-rebuild switch --option tarball-ttl 0`. Quand une version sort, Orbiterm détecte comment il a été installé et affiche la commande exacte à copier (Aide → Rechercher les mises à jour).
 
 > L'installateur Windows n'est pas signé : Windows SmartScreen peut afficher « Windows a protégé votre ordinateur ».
 > Clique sur **Informations complémentaires → Exécuter quand même**.

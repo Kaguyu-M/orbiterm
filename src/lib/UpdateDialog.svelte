@@ -30,16 +30,20 @@
     scoop: "Cette copie a été installée avec Scoop : mettez-la à jour avec la commande",
     deb: "Cette copie vient du paquet .deb : mettez-la à jour avec la commande",
     rpm: "Cette copie vient du paquet .rpm : mettez-la à jour avec la commande",
-    nix: "Cette copie vient de Nix : mettez à jour l'entrée du flake, puis reconstruisez votre configuration",
+    pacman: "Cette copie vient du dépôt pacman : mettez-la à jour avec la commande",
+    nixos: "Cette copie fait partie de votre configuration NixOS : mettez-la à jour avec la commande",
+    "nix-profile": "Cette copie a été installée avec nix profile : mettez-la à jour avec la commande",
+    "home-manager": "Cette copie vient de Home Manager : mettez-la à jour avec la commande",
+    "nix-run": "Cette copie a été lancée avec nix run : relancez-la avec la commande",
     portable: "Cette copie est la version portable : téléchargez le nouveau zip et remplacez le dossier.",
     other: "Téléchargez la nouvelle version depuis la page de la publication.",
   };
 
   onMount(() => {
     api
-      .updateMode()
+      .updateMode(info.latest)
       .then((m) => (mode = m))
-      .catch(() => (mode = { kind: "other", hint: "" }));
+      .catch(() => (mode = { kind: "other", hint: "", note: "" }));
     const un = listen<{ received: number; total: number | null }>("update-progress", (e) => {
       received = e.payload.received;
       total = e.payload.total;
@@ -83,13 +87,14 @@
         <p class="error" data-update-error>{error}</p>
       {/if}
     {:else}
-      <p>{HOW[mode.kind]}{mode.hint ? " :" : ""}</p>
+      <p>{HOW[mode.kind] ?? HOW.other}{mode.hint && HOW[mode.kind] ? " :" : ""}</p>
       {#if mode.hint}
         <div class="cmd">
           <code data-update-hint>{mode.hint}</code>
           <button onclick={() => clipWrite(mode!.hint)} title="Copier la commande"><Icon name="copy" size={14} /></button>
         </div>
       {/if}
+      {#if mode.note}<p class="muted" data-update-note>{mode.note}</p>{/if}
     {/if}
     <p><button class="link" onclick={() => openUrl(info.url).catch(() => {})}>Voir la publication et les nouveautés</button></p>
   </div>

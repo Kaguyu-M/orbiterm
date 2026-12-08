@@ -2233,9 +2233,10 @@ pub async fn xserver_start() -> AppResult<x11::XServerStatus> {
 static VERIFIED_UPDATE: std::sync::Mutex<Option<(String, PathBuf)>> = std::sync::Mutex::new(None);
 
 /// How this copy was installed: tells whether the application can update itself.
+/// `latest`: the version to install, when known (makes the suggested command exact).
 #[tauri::command]
-pub async fn update_mode() -> AppResult<crate::updater::UpdateMode> {
-    Ok(crate::updater::mode())
+pub async fn update_mode(latest: Option<String>) -> AppResult<crate::updater::UpdateMode> {
+    Ok(crate::updater::mode(latest.as_deref()))
 }
 
 /// Downloads the installer of `version` and checks its SHA-256 against the publication.
