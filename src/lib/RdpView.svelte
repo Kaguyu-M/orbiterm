@@ -297,6 +297,7 @@
     ws?.close();
     setGpu(false);
     connected = false;
+    canvas.style.cursor = "";
     status = tr("Ouverture du bureau à distance…");
     const v = await api.rdpUrl(connId);
     desk = { w: v.width, h: v.height };
@@ -318,6 +319,9 @@
     s.onclose = () => {
       if (ws !== s) return;
       connected = false;
+      // the remote pointer dies with the connection: a pointer the remote hid (Windows shutting
+      // down) would otherwise stay invisible over the frozen image
+      canvas.style.cursor = "";
       // the backend reason (server logoff, error…) arrives with term-closed
       if (closing) {
         // logoff requested from the bar: the server ending the connection is the expected outcome
