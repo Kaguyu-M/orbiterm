@@ -47,7 +47,7 @@ impl Authenticator for Auth {
         if ok {
             Ok(Principal { username: username.to_string() })
         } else {
-            self.log.0.log(format!("{from} connexion refusée pour « {username} »"));
+            self.log.0.log(tr!("{from} connexion refusée pour « {username} »", "{from} sign-in refused for “{username}”"));
             Err(AuthenticationError::BadPassword)
         }
     }
@@ -129,12 +129,12 @@ struct Events(LogRef);
 impl DataListener for Events {
     async fn receive_data_event(&self, e: DataEvent, m: EventMeta) {
         let what = match e {
-            DataEvent::Got { path, bytes } => format!("a téléchargé {path} ({bytes} octets)"),
-            DataEvent::Put { path, bytes } => format!("a envoyé {path} ({bytes} octets)"),
-            DataEvent::Deleted { path } => format!("a supprimé {path}"),
-            DataEvent::MadeDir { path } => format!("a créé le dossier {path}"),
-            DataEvent::RemovedDir { path } => format!("a supprimé le dossier {path}"),
-            DataEvent::Renamed { from, to } => format!("a renommé {from} → {to}"),
+            DataEvent::Got { path, bytes } => tr!("a téléchargé {path} ({bytes} octets)", "downloaded {path} ({bytes} bytes)"),
+            DataEvent::Put { path, bytes } => tr!("a envoyé {path} ({bytes} octets)", "uploaded {path} ({bytes} bytes)"),
+            DataEvent::Deleted { path } => tr!("a supprimé {path}", "deleted {path}"),
+            DataEvent::MadeDir { path } => tr!("a créé le dossier {path}", "created the folder {path}"),
+            DataEvent::RemovedDir { path } => tr!("a supprimé le dossier {path}", "deleted the folder {path}"),
+            DataEvent::Renamed { from, to } => tr!("a renommé {from} → {to}", "renamed {from} → {to}"),
         };
         self.0.0.log(format!("{} {what}", m.username));
     }
@@ -144,8 +144,8 @@ impl DataListener for Events {
 impl PresenceListener for Events {
     async fn receive_presence_event(&self, e: PresenceEvent, m: EventMeta) {
         match e {
-            PresenceEvent::LoggedIn => self.0.0.log(format!("{} connecté", m.username)),
-            PresenceEvent::LoggedOut => self.0.0.log(format!("{} déconnecté", m.username)),
+            PresenceEvent::LoggedIn => self.0.0.log(tr!("{} connecté", "{} signed in", m.username)),
+            PresenceEvent::LoggedOut => self.0.0.log(tr!("{} déconnecté", "{} signed out", m.username)),
         }
     }
 }
@@ -185,7 +185,7 @@ pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> s
     let bind = format!("{}:{port}", addr.ip());
     let task = tokio::spawn(async move {
         if let Err(e) = server.listen(bind).await {
-            log.log(format!("Serveur FTP arrêté : {e}"));
+            log.log(tr!("Serveur FTP arrêté : {e}", "FTP server stopped: {e}"));
         }
     });
     // libunftp binds inside its task: only report "started" once the port really accepts
@@ -193,7 +193,7 @@ pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> s
     let target = if addr.ip().is_unspecified() { SocketAddr::from(([127, 0, 0, 1], port)) } else { SocketAddr::new(addr.ip(), port) };
     for _ in 0..100 {
         if task.is_finished() {
-            return Err(std::io::Error::other("le serveur FTP n'a pas pu démarrer"));
+            return Err(std::io::Error::other(tr!("le serveur FTP n'a pas pu démarrer", "the FTP server could not start")));
         }
         if tokio::net::TcpStream::connect(target).await.is_ok() {
             break;

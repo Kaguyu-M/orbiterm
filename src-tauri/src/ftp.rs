@@ -47,7 +47,7 @@ fn fe(e: FtpError) -> AppError {
     {
         return AppError::AuthFailed;
     }
-    AppError::Conn(format!("FTP : {e}"))
+    AppError::Conn(tr!("FTP : {e}", "FTP: {e}"))
 }
 
 fn entry(dir: &str, f: &File) -> Entry {
@@ -103,7 +103,7 @@ impl FtpConnection {
             .to_socket_addrs()
             .map_err(|e| AppError::Conn(format!("{}: {e}", p.host)))?
             .next()
-            .ok_or_else(|| AppError::Conn(format!("adresse introuvable : {}", p.host)))?;
+            .ok_or_else(|| AppError::Conn(tr!("adresse introuvable : {}", "address not found: {}", p.host)))?;
         let mut ftp = Ftp::connect_timeout(addr, Duration::from_secs(15)).await.map_err(fe)?;
         if p.tls == FtpTls::Explicit {
             let tls = async_native_tls::TlsConnector::new()
@@ -128,7 +128,7 @@ impl FtpConnection {
 
     async fn with<T>(&self, f: impl AsyncFnOnce(&mut Ftp) -> AppResult<T>) -> AppResult<T> {
         let mut g = self.inner.lock().await;
-        let ftp = g.as_mut().ok_or_else(|| AppError::Conn("connexion FTP fermée".into()))?;
+        let ftp = g.as_mut().ok_or_else(|| AppError::Conn(tr!("connexion FTP fermée", "FTP connection closed")))?;
         f(ftp).await
     }
 

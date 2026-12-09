@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import { onDestroy } from "svelte";
   import Modal from "./Modal.svelte";
   import Icon from "./Icon.svelte";
@@ -30,12 +31,12 @@
   let timer: ReturnType<typeof setInterval> | undefined;
 
   const PRESETS: Array<[string, string]> = [
-    ["Ports courants", "communs"],
-    ["Administration (SSH, Telnet, RDP, VNC, WinRM)", "22,23,3389,5900-5903,5985,5986"],
-    ["Web", "80,443,3000,5000,8000,8080,8443,8888,9000,9090"],
-    ["Fichiers (FTP, SMB, NFS, rsync)", "21,139,445,2049,873"],
-    ["Bases de données", "1433,1521,3306,5432,6379,9200,27017"],
-    ["Ports 1 à 1024", "1-1024"],
+    [tr("Ports courants"), "communs"],
+    [tr("Administration (SSH, Telnet, RDP, VNC, WinRM)"), "22,23,3389,5900-5903,5985,5986"],
+    [tr("Web"), "80,443,3000,5000,8000,8080,8443,8888,9000,9090"],
+    [tr("Fichiers (FTP, SMB, NFS, rsync)"), "21,139,445,2049,873"],
+    [tr("Bases de données"), "1433,1521,3306,5432,6379,9200,27017"],
+    [tr("Ports 1 à 1024"), "1-1024"],
   ];
 
   async function start() {
@@ -98,36 +99,36 @@
       app.openSession(s);
     };
     if (p === 22) return { label: "SSH", icon: "ssh", go: sess("ssh", p) };
-    if (p === 23) return { label: "Telnet", icon: "telnet", go: sess("telnet", p) };
+    if (p === 23) return { label: tr("Telnet"), icon: "telnet", go: sess("telnet", p) };
     if (p === 21) return { label: "FTP", icon: "ftp", go: sess("ftp", p) };
     if (p === 3389) return { label: "RDP", icon: "rdp", go: sess("rdp", p) };
     if (p >= 5900 && p <= 5909) return { label: "VNC", icon: "vnc", go: sess("vnc", p) };
-    if ([443, 8443, 6443, 8006].includes(p)) return { label: "Web", icon: "browser", go: web("https") };
-    if ([80, 3000, 5000, 8000, 8080, 8888, 9000, 9090].includes(p)) return { label: "Web", icon: "browser", go: web("http") };
+    if ([443, 8443, 6443, 8006].includes(p)) return { label: tr("Web"), icon: "browser", go: web("https") };
+    if ([80, 3000, 5000, 8000, 8080, 8888, 9000, 9090].includes(p)) return { label: tr("Web"), icon: "browser", go: web("http") };
     return null;
   }
 </script>
 
-<Modal title="Scanner de ports" onclose={() => (app.netTool = null)} width="760px">
+<Modal title={tr("Scanner de ports")} onclose={() => (app.netTool = null)} width="760px">
   <div class="form">
-    <label for="sc-t">Adresses</label>
-    <input id="sc-t" bind:value={targets} spellcheck="false" placeholder="192.168.1.0/24, 10.0.0.1-50, serveur.local" disabled={running} />
-    <label for="sc-p">Ports</label>
+    <label for="sc-t">{tr("Adresses")}</label>
+    <input id="sc-t" bind:value={targets} spellcheck="false" placeholder={tr("192.168.1.0/24, 10.0.0.1-50, serveur.local")} disabled={running} />
+    <label for="sc-p">{tr("Ports")}</label>
     <span class="row">
-      <input id="sc-p" bind:value={ports} spellcheck="false" placeholder="22,80,443,8000-8100 ou « communs »" disabled={running} />
-      <select aria-label="Listes de ports" disabled={running} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) ports = v; (e.currentTarget as HTMLSelectElement).value = ""; }}>
-        <option value="">Listes…</option>
+      <input id="sc-p" bind:value={ports} spellcheck="false" placeholder={tr("22,80,443,8000-8100 ou « communs »")} disabled={running} />
+      <select aria-label={tr("Listes de ports")} disabled={running} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) ports = v; (e.currentTarget as HTMLSelectElement).value = ""; }}>
+        <option value="">{tr("Listes…")}</option>
         {#each PRESETS as [l, v] (v)}<option value={v}>{l}</option>{/each}
       </select>
     </span>
-    <label for="sc-to">Délai par port</label>
+    <label for="sc-to">{tr("Délai par port")}</label>
     <span class="row narrow">
       <input id="sc-to" type="number" min="50" max="10000" step="50" bind:value={timeout} disabled={running} /> ms
       <span class="grow"></span>
       {#if running}
-        <button onclick={stop}><Icon name="stop" size={16} /> Arrêter</button>
+        <button onclick={stop}><Icon name="stop" size={16} /> {tr("Arrêter")}</button>
       {:else}
-        <button class="primary" onclick={start} data-scan-start><Icon name="scan" size={16} /> Lancer l'analyse</button>
+        <button class="primary" onclick={start} data-scan-start><Icon name="scan" size={16} /> {tr("Lancer l'analyse")}</button>
       {/if}
     </span>
   </div>
@@ -137,15 +138,15 @@
     <div class="prog">
       <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
       <span>
-        {scan.done} / {scan.total} tests · {scan.hosts} adresse(s) · {hosts.length} machine(s) avec ports ouverts
-        {#if scan.finished}— terminé{:else if !running}— interrompu{/if}
+        {tr("{done} / {total} tests · {a} adresse(s) · {m} machine(s) avec ports ouverts", { done: scan.done, total: scan.total, a: scan.hosts, m: hosts.length })}
+        {#if scan.finished}— {tr("terminé")}{:else if !running}— {tr("interrompu")}{/if}
       </span>
     </div>
   {/if}
 
   <div class="results" data-scan-results>
     <table>
-      <thead><tr><th>Machine</th><th>Port</th><th>Service</th><th></th></tr></thead>
+      <thead><tr><th>{tr("Machine")}</th><th>{tr("Port")}</th><th>{tr("Service")}</th><th></th></tr></thead>
       <tbody>
         {#each hosts as [ip, hits] (ip)}
           {#each hits as h, i (h.port)}
@@ -155,19 +156,19 @@
               <td class="mono">{h.port}</td>
               <td>{h.service || "—"}</td>
               <td class="act">
-                {#if a}<button class="small" title="Ouvrir une session {a.label} vers {ip}:{h.port}" onclick={a.go}><Icon name={a.icon} size={14} /> {a.label}</button>{/if}
+                {#if a}<button class="small" title={tr("Ouvrir une session {kind} vers {target}", { kind: a.label, target: `${ip}:${h.port}` })} onclick={a.go}><Icon name={a.icon} size={14} /> {a.label}</button>{/if}
               </td>
             </tr>
           {/each}
         {:else}
-          <tr><td colspan="4" class="empty">{scan ? (running ? "Analyse en cours…" : "Aucun port ouvert trouvé.") : "Indique des adresses et des ports, puis lance l'analyse."}</td></tr>
+          <tr><td colspan="4" class="empty">{scan ? (running ? tr("Analyse en cours…") : tr("Aucun port ouvert trouvé.")) : tr("Indique des adresses et des ports, puis lance l'analyse.")}</td></tr>
         {/each}
       </tbody>
     </table>
   </div>
 
   {#snippet actions()}
-    <button class="primary dlg" onclick={() => (app.netTool = null)}>Fermer</button>
+    <button class="primary dlg" onclick={() => (app.netTool = null)}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

@@ -44,7 +44,7 @@ pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> s
                     let _ = stream.set_nodelay(true);
                     let mut authenticated = false;
                     match session(stream, &ctx, &mut authenticated).await {
-                        Ok(()) if authenticated => ctx.log.log(format!("{} : déconnecté", peer.ip())),
+                        Ok(()) if authenticated => ctx.log.log(tr!("{} : déconnecté", "{}: disconnected", peer.ip())),
                         Err(e) if authenticated || !closed(&e) => ctx.log.log(format!("{} : {e}", peer.ip())),
                         // a connection closed before logging in (port probe, viewer asking for the password)
                         _ => {}
@@ -109,7 +109,7 @@ async fn session(mut s: TcpStream, ctx: &Ctx, authenticated: &mut bool) -> std::
     let mut resp = [0u8; 16];
     s.read_exact(&mut resp).await?;
     if resp != vnc_response(&ctx.password, &challenge) {
-        ctx.log.log(format!("{peer} : mot de passe refusé"));
+        ctx.log.log(tr!("{peer} : mot de passe refusé", "{peer}: password refused"));
         tokio::time::sleep(Duration::from_secs(1)).await; // slows down guessing
         s.write_all(&1u32.to_be_bytes()).await?;
         if minor >= 8 {
@@ -137,7 +137,7 @@ async fn session(mut s: TcpStream, ctx: &Ctx, authenticated: &mut bool) -> std::
     init.extend_from_slice(name.as_bytes());
     s.write_all(&init).await?;
     let control = ctx.cfg.writable;
-    ctx.log.log(format!("{peer} : connecté ({w}×{h}, {})", if control { "contrôle autorisé" } else { "affichage seul" }));
+    ctx.log.log(tr!("{peer} : connecté ({w}×{h}, {})", "{peer}: connected ({w}×{h}, {})", if control { tr!("contrôle autorisé", "control allowed") } else { tr!("affichage seul", "view only") }));
     let _guard = ctx.log.client();
 
     let state = Arc::new(StdMutex::new(State { pf: PixelFormat::NATIVE, encodings: Vec::new(), request: None, colour_map: false }));

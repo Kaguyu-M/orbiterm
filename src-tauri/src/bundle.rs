@@ -60,12 +60,12 @@ pub fn export(path: &Path, store: &Store, prefs: Option<serde_json::Value>, app_
 pub fn read(path: &Path) -> AppResult<Bundle> {
     let text = std::fs::read_to_string(path)?;
     let b: Bundle = serde_json::from_str(&text)
-        .map_err(|e| AppError::Config(format!("ce fichier n'est pas une configuration Orbiterm ({e})")))?;
+        .map_err(|e| AppError::Config(tr!("ce fichier n'est pas une configuration Orbiterm ({e})", "this file is not an Orbiterm configuration ({e})")))?;
     if b.format != FORMAT {
-        return Err(AppError::Config("ce fichier n'est pas une configuration Orbiterm".into()));
+        return Err(AppError::Config(tr!("ce fichier n'est pas une configuration Orbiterm", "this file is not an Orbiterm configuration")));
     }
     if b.format_version > FORMAT_VERSION {
-        return Err(AppError::Config("configuration créée par une version plus récente d'Orbiterm".into()));
+        return Err(AppError::Config(tr!("configuration créée par une version plus récente d'Orbiterm", "configuration made by a newer version of Orbiterm")));
     }
     Ok(b)
 }

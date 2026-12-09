@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Remote file browser for one SSH connection (SFTP channel of that connection).
   import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
@@ -126,7 +127,7 @@
       try {
         const cwd = await api.sshCwd(connId);
         if (cwd === null) {
-          if (++misses === 2) followNote = "Ce serveur ne permet pas de suivre le dossier du terminal.";
+          if (++misses === 2) followNote = tr("Ce serveur ne permet pas de suivre le dossier du terminal.");
         } else {
           misses = 0;
           followNote = "";
@@ -155,7 +156,7 @@
   function edit(e: Entry) {
     if (e.kind === "dir") return;
     if (e.size > EDIT_MAX) {
-      error = `« ${e.name} » est trop volumineux pour l'éditeur (20 Mo au plus) : utilise Télécharger.`;
+      error = tr("« {name} » est trop volumineux pour l'éditeur (20 Mo au plus) : utilise Télécharger.", { name: e.name });
       return;
     }
     app.openEditor(e.path, connId, source);
@@ -183,7 +184,7 @@
   export async function download(what: Entry | Entry[]) {
     const items = Array.isArray(what) ? what : [what];
     if (!items.length) return;
-    const dir = testPick()?.dir ?? localDir?.() ?? (await open({ directory: true, title: "Télécharger dans…" }));
+    const dir = testPick()?.dir ?? localDir?.() ?? (await open({ directory: true, title: tr("Télécharger dans…") }));
     if (typeof dir !== "string") return;
     const merge = mergeAsker(items.length > 1);
     for (const e of items) await downloadOne(e, dir, merge);
@@ -195,7 +196,9 @@
     let answer: boolean | undefined;
     return async (what: string) =>
       (answer ??= await confirm(
-        `${what} existe déjà. Fusionner les dossiers et remplacer les fichiers déjà présents${many ? " (pour toute cette sélection)" : ""} ?`,
+        many
+          ? tr("{what} existe déjà. Fusionner les dossiers et remplacer les fichiers déjà présents (pour toute cette sélection) ?", { what })
+          : tr("{what} existe déjà. Fusionner les dossiers et remplacer les fichiers déjà présents ?", { what }),
       ));
   }
   type Merge = ReturnType<typeof mergeAsker>;
@@ -218,10 +221,10 @@
         const r = await withMerge((replace) => api.sftpDownloadDir(connId, e.path, dir, t.id, replace), e.name, merge);
         if (!r) {
           t.state = "err";
-          t.msg = "annulé : le dossier existe déjà sur ce poste";
+          t.msg = tr("annulé : le dossier existe déjà sur ce poste");
           return;
         }
-        t.msg = `${r.files} fichier(s), ${formatSize(r.bytes)}${r.skipped ? ` — ${r.skipped} lien(s) ignoré(s)` : ""}`;
+        t.msg = tr("{n} fichier(s), {size}", { n: r.files, size: formatSize(r.bytes) }) + (r.skipped ? " — " + tr("{n} lien(s) ignoré(s)", { n: r.skipped }) : "");
       } else await api.sftpDownload(connId, e.path, dir, t.id);
       finish(t);
       onlocalchange?.();
@@ -243,10 +246,10 @@
           const r = await withMerge((replace) => api.sftpUploadDir(connId, f, target, t.id, replace), name, merge);
           if (!r) {
             t.state = "err";
-            t.msg = "annulé : le dossier existe déjà sur le serveur";
+            t.msg = tr("annulé : le dossier existe déjà sur le serveur");
             continue;
           }
-          t.msg = `${r.files} fichier(s), ${formatSize(r.bytes)}${r.skipped ? ` — ${r.skipped} élément(s) ignoré(s)` : ""}`;
+          t.msg = tr("{n} fichier(s), {size}", { n: r.files, size: formatSize(r.bytes) }) + (r.skipped ? " — " + tr("{n} élément(s) ignoré(s)", { n: r.skipped }) : "");
         } else await api.sftpUpload(connId, f, target, t.id);
         finish(t);
       } catch (err) {
@@ -258,18 +261,18 @@
   }
 
   async function pickUpload() {
-    const files = testPick()?.files ?? (await open({ multiple: true, directory: false, title: "Fichiers à envoyer" }));
+    const files = testPick()?.files ?? (await open({ multiple: true, directory: false, title: tr("Fichiers à envoyer") }));
     if (!files) return;
     await uploadFiles(Array.isArray(files) ? files : [files]);
   }
 
   async function pickUploadDir() {
-    const dir = testPick()?.folder ?? (await open({ directory: true, title: "Dossier à envoyer" }));
+    const dir = testPick()?.folder ?? (await open({ directory: true, title: tr("Dossier à envoyer") }));
     if (typeof dir === "string") await uploadFiles([dir]);
   }
 
   async function newFile() {
-    const name = await askText("Nouveau fichier", "");
+    const name = await askText(tr("Nouveau fichier"), "");
     if (!name) return;
     try {
       await api.sftpTouch(connId, remoteJoin(path, name));
@@ -284,23 +287,23 @@
   async function openExternal(e: Entry) {
     try {
       await api.sftpOpenExternal(connId, e.path);
-      app.info(`« ${e.name} » est ouvert avec le programme associé : chaque enregistrement est renvoyé au serveur tant que l'onglet reste ouvert.`);
+      app.info(tr("« {name} » est ouvert avec le programme associé : chaque enregistrement est renvoyé au serveur tant que l'onglet reste ouvert.", { name: e.name }));
     } catch (err) {
       error = asApiError(err).message;
     }
   }
 
   // ---- permissions (chmod)
-  const PERM_BITS: Array<[string, number]> = [
-    ["Lecture", 4],
-    ["Écriture", 2],
-    ["Exécution", 1],
-  ];
-  const WHO: Array<[string, number]> = [
-    ["Propriétaire", 6],
-    ["Groupe", 3],
-    ["Autres", 0],
-  ];
+  const PERM_BITS: Array<[string, number]> = $derived([
+    [tr("Lecture"), 4],
+    [tr("Écriture"), 2],
+    [tr("Exécution"), 1],
+  ]);
+  const WHO: Array<[string, number]> = $derived([
+    [tr("Propriétaire"), 6],
+    [tr("Groupe"), 3],
+    [tr("Autres"), 0],
+  ]);
   let perm: { entry: Entry; mode: number } | null = $state(null);
   let permText = $state("");
   function modeOf(perms: string): number {
@@ -346,37 +349,37 @@
       const all = picked;
       const n = countLabel(all.map((x) => x.name));
       items.push(
-        { label: `Télécharger ${n}` + (localDir?.() ? " dans le dossier local affiché" : "…"), icon: "download", action: () => download(all) },
-        { label: `Supprimer ${n}`, icon: "trash", shortcut: "Suppr", action: () => remove(all) },
+        { label: tr("Télécharger {what}", { what: n }) + (localDir?.() ? tr(" dans le dossier local affiché") : "…"), icon: "download", action: () => download(all) },
+        { label: tr("Supprimer {what}", { what: n }), icon: "trash", shortcut: tr("Suppr"), action: () => remove(all) },
         { sep: true },
       );
     } else if (e) {
       items.push(
-        { label: e.kind === "dir" ? "Ouvrir" : "Modifier dans l'éditeur", icon: e.kind === "dir" ? "folder" : "edit", action: () => activate(e) },
-        { label: "Ouvrir avec le programme par défaut", icon: "file", disabled: !isFile, action: () => openExternal(e) },
-        { label: (e.kind === "dir" ? "Télécharger le dossier" : "Télécharger") + (localDir?.() ? " dans le dossier local affiché" : "…"), icon: "download", action: () => download(e) },
+        { label: e.kind === "dir" ? tr("Ouvrir") : tr("Modifier dans l'éditeur"), icon: e.kind === "dir" ? "folder" : "edit", action: () => activate(e) },
+        { label: tr("Ouvrir avec le programme par défaut"), icon: "file", disabled: !isFile, action: () => openExternal(e) },
+        { label: (e.kind === "dir" ? tr("Télécharger le dossier") : tr("Télécharger")) + (localDir?.() ? tr(" dans le dossier local affiché") : "…"), icon: "download", action: () => download(e) },
         { sep: true },
-        { label: "Renommer", icon: "edit", shortcut: "F2", action: () => rename(e) },
-        { label: "Supprimer", icon: "trash", shortcut: "Suppr", action: () => remove(e) },
-        { label: "Droits d'accès…", icon: "lock", disabled: !e.perms, action: () => editPerms(e) },
-        { label: "Copier le chemin", icon: "copy", action: () => clipWrite(e.path) },
+        { label: tr("Renommer"), icon: "edit", shortcut: "F2", action: () => rename(e) },
+        { label: tr("Supprimer"), icon: "trash", shortcut: tr("Suppr"), action: () => remove(e) },
+        { label: tr("Droits d'accès…"), icon: "lock", disabled: !e.perms, action: () => editPerms(e) },
+        { label: tr("Copier le chemin"), icon: "copy", action: () => clipWrite(e.path) },
         { sep: true },
       );
     }
     items.push(
-      { label: "Nouveau fichier…", icon: "file", action: newFile },
-      { label: "Nouveau dossier…", icon: "newfolder", action: mkdir },
-      { label: "Envoyer des fichiers…", icon: "upload", action: pickUpload },
-      { label: "Envoyer un dossier…", icon: "upload", action: pickUploadDir },
+      { label: tr("Nouveau fichier…"), icon: "file", action: newFile },
+      { label: tr("Nouveau dossier…"), icon: "newfolder", action: mkdir },
+      { label: tr("Envoyer des fichiers…"), icon: "upload", action: pickUpload },
+      { label: tr("Envoyer un dossier…"), icon: "upload", action: pickUploadDir },
       { sep: true },
-      { label: "Copier le chemin du dossier", icon: "copy", action: () => clipWrite(path) },
-      { label: "Rafraîchir", icon: "refresh", action: () => load(path) },
+      { label: tr("Copier le chemin du dossier"), icon: "copy", action: () => clipWrite(path) },
+      { label: tr("Rafraîchir"), icon: "refresh", action: () => load(path) },
     );
     app.ctx = { x: ev.clientX, y: ev.clientY, items };
   }
 
   async function mkdir() {
-    const name = await askText("Nouveau dossier", "");
+    const name = await askText(tr("Nouveau dossier"), "");
     if (!name) return;
     try {
       await api.sftpMkdir(connId, remoteJoin(path, name));
@@ -387,7 +390,7 @@
   }
 
   async function rename(e: Entry) {
-    const name = await askText(`Renommer « ${e.name} »`, e.name);
+    const name = await askText(tr("Renommer « {name} »", { name: e.name }), e.name);
     if (!name || name === e.name) return;
     try {
       await api.sftpRename(connId, e.path, remoteJoin(path, name));
@@ -404,11 +407,11 @@
     const dirs = items.filter((x) => x.kind === "dir").length;
     const label =
       items.length > 1
-        ? `${items.length} éléments${dirs ? ` (dont ${dirs} dossier(s) avec tout leur contenu)` : ""}`
+        ? tr("{n} éléments", { n: items.length }) + (dirs ? " " + tr("(dont {n} dossier(s) avec tout leur contenu)", { n: dirs }) : "")
         : e.kind === "dir"
-          ? `le dossier « ${e.name} » et tout son contenu`
+          ? tr("le dossier « {name} » et tout son contenu", { name: e.name })
           : `« ${e.name} »`;
-    if (!(await confirm(`Supprimer définitivement ${label} ?`))) return;
+    if (!(await confirm(tr("Supprimer définitivement {what} ?", { what: label })))) return;
     try {
       for (const x of items) await api.sftpRemove(connId, x.path);
     } catch (err) {
@@ -439,8 +442,8 @@
     listen<{ conn_id: string; remote: string; ok: boolean; message: string }>("external-saved", (ev) => {
       if (ev.payload.conn_id !== connId) return;
       const name = ev.payload.remote.split("/").pop();
-      if (ev.payload.ok) app.info(`« ${name} » enregistré sur le serveur.`);
-      else app.alert(`Renvoi de « ${name} » impossible : ${ev.payload.message}`);
+      if (ev.payload.ok) app.info(tr("« {name} » enregistré sur le serveur.", { name: name ?? "" }));
+      else app.alert(tr("Renvoi de « {name} » impossible : {msg}", { name: name ?? "", msg: ev.payload.message }));
       if (ev.payload.ok) load(path);
     }).then((u) => unsubs.push(u));
 
@@ -470,22 +473,22 @@
 
 <div class="sftp" class:drop={dropHover || dropActive} class:wide bind:this={panel}>
   <div class="toolbar">
-    <button title="Dossier parent" aria-label="Dossier parent" onclick={() => load(remoteParent(path))}><Icon name="up" size={16} /></button>
-    <button title="Dossier personnel" aria-label="Dossier personnel" onclick={init}><Icon name="home" size={16} /></button>
-    <button title="Rafraîchir" aria-label="Rafraîchir" onclick={() => load(path)}><Icon name="refresh" size={16} /></button>
-    <button title="Nouveau fichier" aria-label="Nouveau fichier" onclick={newFile}><Icon name="file" size={16} /></button>
-    <button title="Nouveau dossier" aria-label="Nouveau dossier" onclick={mkdir}><Icon name="newfolder" size={16} /></button>
-    <button title="Envoyer des fichiers dans ce dossier" aria-label="Envoyer des fichiers" onclick={pickUpload}><Icon name="upload" size={16} /></button>
-    <button title="Modifier le fichier sélectionné dans l'éditeur (double-clic)" aria-label="Modifier" disabled={!selectedEntry || selectedEntry.kind === "dir"} onclick={() => selectedEntry && edit(selectedEntry)}><Icon name="edit" size={16} /></button>
-    <button title="Télécharger la sélection (fichier ou dossier)" aria-label="Télécharger" disabled={!picked.length} onclick={() => download(picked)}><Icon name="download" size={16} /></button>
-    <button title="Supprimer la sélection" aria-label="Supprimer" disabled={!picked.length} onclick={() => remove(picked)}><Icon name="trash" size={16} /></button>
+    <button title={tr("Dossier parent")} aria-label={tr("Dossier parent")} onclick={() => load(remoteParent(path))}><Icon name="up" size={16} /></button>
+    <button title={tr("Dossier personnel")} aria-label={tr("Dossier personnel")} onclick={init}><Icon name="home" size={16} /></button>
+    <button title={tr("Rafraîchir")} aria-label={tr("Rafraîchir")} onclick={() => load(path)}><Icon name="refresh" size={16} /></button>
+    <button title={tr("Nouveau fichier")} aria-label={tr("Nouveau fichier")} onclick={newFile}><Icon name="file" size={16} /></button>
+    <button title={tr("Nouveau dossier")} aria-label={tr("Nouveau dossier")} onclick={mkdir}><Icon name="newfolder" size={16} /></button>
+    <button title={tr("Envoyer des fichiers dans ce dossier")} aria-label={tr("Envoyer des fichiers")} onclick={pickUpload}><Icon name="upload" size={16} /></button>
+    <button title={tr("Modifier le fichier sélectionné dans l'éditeur (double-clic)")} aria-label={tr("Modifier")} disabled={!selectedEntry || selectedEntry.kind === "dir"} onclick={() => selectedEntry && edit(selectedEntry)}><Icon name="edit" size={16} /></button>
+    <button title={tr("Télécharger la sélection (fichier ou dossier)")} aria-label={tr("Télécharger")} disabled={!picked.length} onclick={() => download(picked)}><Icon name="download" size={16} /></button>
+    <button title={tr("Supprimer la sélection")} aria-label={tr("Supprimer")} disabled={!picked.length} onclick={() => remove(picked)}><Icon name="trash" size={16} /></button>
     {#if onseparate}
-      <button title="Ouvrir dans une session SFTP séparée (enregistrée, mot de passe mémorisé)" aria-label="Session SFTP séparée" data-sftp-separate onclick={onseparate}><Icon name="sftp" size={16} /></button>
+      <button title={tr("Ouvrir dans une session SFTP séparée (enregistrée, mot de passe mémorisé)")} aria-label={tr("Session SFTP séparée")} data-sftp-separate onclick={onseparate}><Icon name="sftp" size={16} /></button>
     {/if}
     {#if follow}
-      <button class="follow" class:on={app.prefs.sftpFollow} title="Suivre le dossier du terminal" aria-label="Suivre le dossier du terminal" aria-pressed={app.prefs.sftpFollow} onclick={toggleFollow}><Icon name="link" size={16} /></button>
+      <button class="follow" class:on={app.prefs.sftpFollow} title={tr("Suivre le dossier du terminal")} aria-label={tr("Suivre le dossier du terminal")} aria-pressed={app.prefs.sftpFollow} onclick={toggleFollow}><Icon name="link" size={16} /></button>
     {/if}
-    <label class="hidden-toggle" title="Afficher les fichiers cachés">
+    <label class="hidden-toggle" title={tr("Afficher les fichiers cachés")}>
       <input type="checkbox" bind:checked={showHidden} /> .*
     </label>
   </div>
@@ -494,11 +497,11 @@
   </form>
 
   {#if error}<div class="error">{error}</div>{/if}
-  {#if scpMode}<div class="note" data-scp>Mode SCP : ce serveur ne propose pas SFTP (commandes du shell et transferts SCP).</div>{/if}
+  {#if scpMode}<div class="note" data-scp>{tr("Mode SCP : ce serveur ne propose pas SFTP (commandes du shell et transferts SCP).")}</div>{/if}
   {#if followNote && app.prefs.sftpFollow}<div class="note">{followNote}</div>{/if}
 
   {#if wide}
-    <div class="cols"><span></span><span>Nom</span><span class="r">Taille</span><span class="dt">Modifié</span><span class="pm">Droits</span><span class="acts"></span></div>
+    <div class="cols"><span></span><span>{tr("Nom")}</span><span class="r">{tr("Taille")}</span><span class="dt">{tr("Modifié")}</span><span class="pm">{tr("Droits")}</span><span class="acts"></span></div>
   {/if}
   <div class="list" class:loading role="presentation" oncontextmenu={(ev) => menu(ev, null)}>
     {#each shown as e (e.path)}
@@ -529,13 +532,13 @@
         <span class="sz">{e.kind === "dir" ? "" : formatSize(e.size)}</span>
         {#if wide}<span class="dt">{fmtDate(e.mtime)}</span><span class="pm">{e.perms}</span>{/if}
         <span class="acts">
-          {#if e.kind !== "dir"}<button title="Modifier dans l'éditeur" onclick={(ev) => { ev.stopPropagation(); edit(e); }}>✎</button><button title="Télécharger" onclick={(ev) => { ev.stopPropagation(); download(e); }}>⬇</button>{/if}
-          <button title="Renommer (F2)" onclick={(ev) => { ev.stopPropagation(); rename(e); }}>Aa</button>
-          <button title="Supprimer (Suppr)" onclick={(ev) => { ev.stopPropagation(); remove(e); }}>✕</button>
+          {#if e.kind !== "dir"}<button title={tr("Modifier dans l'éditeur")} onclick={(ev) => { ev.stopPropagation(); edit(e); }}>✎</button><button title={tr("Télécharger")} onclick={(ev) => { ev.stopPropagation(); download(e); }}>⬇</button>{/if}
+          <button title={tr("Renommer (F2)")} onclick={(ev) => { ev.stopPropagation(); rename(e); }}>Aa</button>
+          <button title={tr("Supprimer (Suppr)")} onclick={(ev) => { ev.stopPropagation(); remove(e); }}>✕</button>
         </span>
       </div>
     {:else}
-      {#if !loading && !error}<p class="muted">Dossier vide</p>{/if}
+      {#if !loading && !error}<p class="muted">{tr("Dossier vide")}</p>{/if}
     {/each}
   </div>
 
@@ -565,12 +568,12 @@
       {/each}
     </div>
   {/if}
-  {#if picked.length > 1}<div class="count" data-sftp-count>{picked.length} éléments sélectionnés</div>{/if}
-  <div class="hint">{localDir?.() ? "Glisse un fichier vers le volet local pour le télécharger — les fichiers glissés ici sont envoyés" : "Glisse des fichiers ici pour les envoyer"}</div>
+  {#if picked.length > 1}<div class="count" data-sftp-count>{tr("{n} éléments sélectionnés", { n: picked.length })}</div>{/if}
+  <div class="hint">{localDir?.() ? tr("Glisse un fichier vers le volet local pour le télécharger — les fichiers glissés ici sont envoyés") : tr("Glisse des fichiers ici pour les envoyer")}</div>
 </div>
 
 {#if perm}
-  <Modal title={`Droits d'accès — ${perm.entry.name}`} onclose={() => (perm = null)} width="420px">
+  <Modal title={tr("Droits d'accès — {name}", { name: perm.entry.name })} onclose={() => (perm = null)} width="420px">
     <table class="perm" data-perm>
       <thead><tr><th></th>{#each PERM_BITS as [l] (l)}<th>{l}</th>{/each}</tr></thead>
       <tbody>
@@ -585,13 +588,13 @@
       </tbody>
     </table>
     <div class="octal">
-      <label for="perm-oct">Valeur octale</label>
+      <label for="perm-oct">{tr("Valeur octale")}</label>
       <input id="perm-oct" value={permText} oninput={(e) => setOctal(e.currentTarget.value)} maxlength="4" spellcheck="false" />
       <span class="muted">{perm.entry.perms}</span>
     </div>
     {#snippet actions()}
-      <button class="primary dlg" onclick={applyPerms} disabled={!/^[0-7]{3,4}$/.test(permText)} data-perm-apply>Appliquer</button>
-      <button class="dlg" onclick={() => (perm = null)}>Annuler</button>
+      <button class="primary dlg" onclick={applyPerms} disabled={!/^[0-7]{3,4}$/.test(permText)} data-perm-apply>{tr("Appliquer")}</button>
+      <button class="dlg" onclick={() => (perm = null)}>{tr("Annuler")}</button>
     {/snippet}
   </Modal>
 {/if}

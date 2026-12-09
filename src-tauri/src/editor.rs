@@ -35,7 +35,7 @@ pub fn decode(bytes: &[u8]) -> AppResult<TextFile> {
         (String::from_utf16_lossy(&units), Encoding::Utf16le)
     } else {
         if bytes.iter().take(64 * 1024).any(|&b| b == 0) {
-            return Err(AppError::Unsupported("fichier binaire : il ne peut pas être ouvert dans l'éditeur".into()));
+            return Err(AppError::Unsupported(tr!("fichier binaire : il ne peut pas être ouvert dans l'éditeur", "binary file: it cannot be opened in the editor")));
         }
         match std::str::from_utf8(bytes) {
             Ok(s) => (s.to_string(), Encoding::Utf8),
@@ -68,8 +68,9 @@ pub fn encode(f: &TextFile) -> AppResult<Vec<u8>> {
             for c in text.chars() {
                 let n = c as u32;
                 if n > 0xFF {
-                    return Err(AppError::Unsupported(format!(
-                        "le caractère « {c} » n'existe pas dans l'encodage du fichier (Latin-1)"
+                    return Err(AppError::Unsupported(tr!(
+                        "le caractère « {c} » n'existe pas dans l'encodage du fichier (Latin-1)",
+                        "the character “{c}” does not exist in the file's encoding (Latin-1)"
                     )));
                 }
                 out.push(n as u8);

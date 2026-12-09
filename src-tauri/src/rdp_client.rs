@@ -153,7 +153,7 @@ const NEGOTIATION_TIMEOUT: Duration = Duration::from_secs(20);
 /// Also returns the TCP connect time (round trip) and the server's address, None through a gateway.
 async fn open_transport(p: &RdpParams) -> AppResult<(Stream, SocketAddr, Option<Duration>, Option<SocketAddr>)> {
     let Some(gw) = &p.gateway else {
-        let unreachable = || AppError::Conn(format!("{}:{} ne répond pas", p.host, p.port));
+        let unreachable = || AppError::Conn(tr!("{}:{} ne répond pas", "{}:{} does not answer", p.host, p.port));
         let started = std::time::Instant::now();
         let (stream, rtt) = tokio::time::timeout(Duration::from_secs(15), async {
             // name resolution apart, so that a slow DNS answer is not taken for a slow link
@@ -207,7 +207,7 @@ async fn open_transport(p: &RdpParams) -> AppResult<(Stream, SocketAddr, Option<
         GwClient::connect_with_port_and_certificate_validation(&target, &name, p.port, validation, None),
     )
     .await
-    .map_err(|_| AppError::Conn(format!("passerelle {} : délai dépassé", gw.endpoint)))?;
+    .map_err(|_| AppError::Conn(tr!("passerelle {} : délai dépassé", "gateway {}: timed out", gw.endpoint)))?;
     match r {
         Ok((client, addr)) => Ok((Box::new(client), addr, None, None)),
         Err(e) => Err(match e.kind() {
@@ -223,14 +223,15 @@ async fn open_transport(p: &RdpParams) -> AppResult<(Stream, SocketAddr, Option<
                 let cert = !gw.insecure
                     && ["certif", "trust", "verif", "untrusted"].iter().any(|w| format!("{e} {detail}").to_lowercase().contains(w));
                 AppError::Conn(if cert {
-                    format!(
+                    tr!(
                         "passerelle {} : certificat non reconnu ({detail}) — option « Accepter le certificat de la passerelle » si tu lui fais confiance",
+                        "gateway {}: certificate not recognised ({detail}) — option “Accept the gateway certificate” if you trust it",
                         gw.endpoint
                     )
                 } else if matches!(kind, GwErrorKind::Custom) {
-                    format!("passerelle {} : {detail}", gw.endpoint)
+                    tr!("passerelle {} : {detail}", "gateway {}: {detail}", gw.endpoint)
                 } else {
-                    format!("passerelle {} : {kind} ({detail})", gw.endpoint)
+                    tr!("passerelle {} : {kind} ({detail})", "gateway {}: {kind} ({detail})", gw.endpoint)
                 })
             }
         }),
@@ -527,7 +528,7 @@ fn desktop_h(p: &RdpParams) -> u16 {
 }
 
 fn connector_config(p: &RdpParams, slow: bool) -> AppResult<ironrdp_connector::Config> {
-    let codecs = client_codecs_capabilities(&[]).map_err(|e| AppError::Conn(format!("codecs RDP : {e}")))?;
+    let codecs = client_codecs_capabilities(&[]).map_err(|e| AppError::Conn(tr!("codecs RDP : {e}", "RDP codecs: {e}")))?;
     use ironrdp_pdu::gcc::ConnectionType;
     // slow link: the same choices as mstsc's "low-speed broadband" experience
     let (connection_type, color_depth, performance_flags) = if slow {
@@ -631,17 +632,17 @@ fn map_connect_err(e: ironrdp_connector::ConnectorError) -> AppError {
         ConnectorErrorKind::Credssp(se) => {
             // the server refused the credentials: it answers with an NTSTATUS
             match se.nstatus.map(|n| n.0) {
-                Some(0xC000_0234) => AppError::Conn("RDP : compte verrouillé".into()),
-                Some(0xC000_0072) => AppError::Conn("RDP : compte désactivé".into()),
-                Some(0xC000_0071 | 0xC000_0193) => AppError::Conn("RDP : mot de passe ou compte expiré".into()),
-                Some(0xC000_0224) => AppError::Conn("RDP : le mot de passe doit être changé avant la connexion".into()),
-                Some(0xC000_006F | 0xC000_0070) => AppError::Conn("RDP : connexion non autorisée à cette heure / depuis ce poste".into()),
+                Some(0xC000_0234) => AppError::Conn(tr!("RDP : compte verrouillé", "RDP: account locked")),
+                Some(0xC000_0072) => AppError::Conn(tr!("RDP : compte désactivé", "RDP: account disabled")),
+                Some(0xC000_0071 | 0xC000_0193) => AppError::Conn(tr!("RDP : mot de passe ou compte expiré", "RDP: password or account expired")),
+                Some(0xC000_0224) => AppError::Conn(tr!("RDP : le mot de passe doit être changé avant la connexion", "RDP: the password must be changed before signing in")),
+                Some(0xC000_006F | 0xC000_0070) => AppError::Conn(tr!("RDP : connexion non autorisée à cette heure / depuis ce poste", "RDP: sign-in not allowed at this time / from this computer")),
                 Some(_) => AppError::AuthFailed,
                 None if matches!(se.error_type, sspi_kind::LogonDenied | sspi_kind::NoCredentials) => AppError::AuthFailed,
-                None => AppError::Conn(format!("RDP (NLA) : {} ({:?})", se.description, se.error_type)),
+                None => AppError::Conn(tr!("RDP (NLA) : {} ({:?})", "RDP (NLA): {} ({:?})", se.description, se.error_type)),
             }
         }
-        _ => AppError::Conn(format!("RDP : {}", readable(&msg))),
+        _ => AppError::Conn(tr!("RDP : {}", "RDP: {}", readable(&msg))),
     }
 }
 
@@ -663,7 +664,7 @@ fn readable(msg: &str) -> String {
     out.push_str(rest);
     let out = out.trim().to_string();
     if out.is_empty() || out == "custom error" {
-        "la connexion a été coupée pendant l'ouverture de la session".into()
+        tr!("la connexion a été coupée pendant l'ouverture de la session", "the connection was cut while the session was opening")
     } else {
         out
     }
@@ -729,14 +730,14 @@ pub async fn connect(p: RdpParams, prompter: HostKeyPrompter, on_close: CloseSin
                         (Ok(_), Some((pdu, v))) => {
                             hops += 1;
                             if hops > MAX_REDIRECTIONS {
-                                break crate::ssh::lost("le serveur RDP redirige la connexion en boucle");
+                                break crate::ssh::lost(tr!("le serveur RDP redirige la connexion en boucle", "the RDP server keeps redirecting the connection"));
                             }
                             viewer = v;
                             match establish_following(&p, &prompter, Some(pdu)).await {
                                 Ok(c) => session = Some(c),
                                 Err(e) => {
                                     log::warn!("RDP : redirection impossible : {e}");
-                                    break crate::ssh::lost(format!("redirection RDP impossible : {e}"));
+                                    break crate::ssh::lost(tr!("redirection RDP impossible : {e}", "RDP redirection failed: {e}"));
                                 }
                             }
                         }
@@ -744,7 +745,7 @@ pub async fn connect(p: RdpParams, prompter: HostKeyPrompter, on_close: CloseSin
                         (Err(e), _) => {
                             log::warn!("RDP : connexion interrompue : {e}");
                             log::debug!("RDP : détail de l'erreur : {e:?}");
-                            break crate::ssh::lost(format!("connexion RDP interrompue : {e}"));
+                            break crate::ssh::lost(tr!("connexion RDP interrompue : {e}", "RDP connection interrupted: {e}"));
                         }
                     }
                 };
@@ -752,7 +753,7 @@ pub async fn connect(p: RdpParams, prompter: HostKeyPrompter, on_close: CloseSin
             });
         })
         .map_err(|e| AppError::Conn(e.to_string()))?;
-    let (port, token, desktop) = ready_rx.await.map_err(|_| AppError::Conn("session RDP interrompue".into()))??;
+    let (port, token, desktop) = ready_rx.await.map_err(|_| AppError::Conn(tr!("session RDP interrompue", "RDP session interrupted")))??;
     Ok(RdpSession { port, token, cmd: cmd_tx, desktop })
 }
 
@@ -807,9 +808,9 @@ async fn send_out<W: ironrdp_tokio::FramedWrite>(
         Out::Nothing => Ok(()),
         Out::Tcp(f) => writer.write_all(&f).await.map_err(|e| e.to_string()),
         Out::Udp(pdus) => {
-            let udp = udp.ok_or("canal routé vers un transport UDP fermé")?;
+            let udp = udp.ok_or_else(|| tr!("canal routé vers un transport UDP fermé", "channel routed to a closed UDP transport"))?;
             for pdu in pdus {
-                udp.send(pdu).await.map_err(|e| format!("transport UDP : {e}"))?;
+                udp.send(pdu).await.map_err(|e| tr!("transport UDP : {e}", "UDP transport: {e}"))?;
             }
             Ok(())
         }
@@ -912,7 +913,7 @@ async fn establish(
         }
     }
     if p.username.trim().is_empty() {
-        return Err(AppError::Config("RDP : indique le nom d'utilisateur dans les paramètres de la session".into()));
+        return Err(AppError::Config(tr!("RDP : indique le nom d'utilisateur dans les paramètres de la session", "RDP: enter the user name in the session settings")));
     }
     let (stream, client_addr, rtt, peer) = open_transport(&p).await?;
     let slow = slow_link(p.quality, rtt);
@@ -983,7 +984,7 @@ async fn establish(
     }
     if let Some(dir) = &p.share_dir {
         let rdpdr = rdp_channels::drive_channel(dir)
-            .map_err(|e| AppError::Config(format!("RDP, dossier partagé : {e}")))?;
+            .map_err(|e| AppError::Config(tr!("RDP, dossier partagé : {e}", "RDP, shared folder: {e}")))?;
         connector.attach_static_channel(rdpdr);
         channels.drive = true;
     }
@@ -1004,15 +1005,15 @@ async fn establish(
 
     let should_upgrade = tokio::time::timeout(NEGOTIATION_TIMEOUT, ironrdp_tokio::connect_begin(&mut framed, &mut connector))
         .await
-        .map_err(|_| AppError::Conn(format!("{}:{} : le serveur RDP ne répond pas à la négociation", p.host, p.port)))?
+        .map_err(|_| AppError::Conn(tr!("{}:{} : le serveur RDP ne répond pas à la négociation", "{}:{}: the RDP server does not answer the negotiation", p.host, p.port)))?
         .map_err(map_connect_err)?;
     let (initial, leftover) = framed.into_inner();
     let (mut tls, cert) = tokio::time::timeout(NEGOTIATION_TIMEOUT, ironrdp_tls::upgrade(initial, &p.host))
         .await
-        .map_err(|_| AppError::Conn(format!("{}:{} : le passage en TLS n'aboutit pas", p.host, p.port)))?
-        .map_err(|e| AppError::Conn(format!("TLS : {e}")))?;
+        .map_err(|_| AppError::Conn(tr!("{}:{} : le passage en TLS n'aboutit pas", "{}:{}: the switch to TLS fails", p.host, p.port)))?
+        .map_err(|e| AppError::Conn(tr!("TLS : {e}", "TLS: {e}")))?;
     let public_key = ironrdp_tls::extract_tls_server_public_key(&cert)
-        .ok_or_else(|| AppError::Conn("certificat du serveur illisible".into()))?
+        .ok_or_else(|| AppError::Conn(tr!("certificat du serveur illisible", "unreadable server certificate")))?
         .to_owned();
 
     // trust on first use, like SSH host keys
@@ -1044,7 +1045,7 @@ async fn establish(
         };
         tokio::time::timeout(NEGOTIATION_TIMEOUT, crate::rdstls::authenticate(&mut tls, &creds))
             .await
-            .map_err(|_| AppError::Conn("RDSTLS : le serveur ne répond pas".into()))?
+            .map_err(|_| AppError::Conn(tr!("RDSTLS : le serveur ne répond pas", "RDSTLS: the server does not answer")))?
             .map_err(AppError::Conn)?;
         log::info!("RDP : reconnexion RDSTLS acceptée");
     }
@@ -1082,7 +1083,7 @@ async fn establish(
         ),
     )
     .await
-    .map_err(|_| AppError::Conn("le serveur RDP ne termine pas la connexion".into()))?
+    .map_err(|_| AppError::Conn(tr!("le serveur RDP ne termine pas la connexion", "the RDP server does not finish the connection")))?
     .map_err(map_connect_err)?;
     let result = match result {
         ironrdp_connector::ConnectionOutcome::Connected(r) => r,
@@ -1108,7 +1109,7 @@ async fn establish_following(
             }
         }
     }
-    Err(AppError::Conn("le serveur RDP redirige la connexion en boucle".into()))
+    Err(AppError::Conn(tr!("le serveur RDP redirige la connexion en boucle", "the RDP server keeps redirecting the connection")))
 }
 
 const MAX_REDIRECTIONS: usize = 4;
@@ -1402,7 +1403,7 @@ async fn reactivation_step<S: ironrdp_tokio::FramedRead>(
         // automatic reconnection), handled like a Terminate of the active session.
         if let Some(info) = error_info(&pdu) {
             let reason = ironrdp_session::GracefulDisconnectReason::Other(info.description());
-            let text = format!("session RDP terminée : {reason}");
+            let text = tr!("session RDP terminée : {reason}", "RDP session ended: {reason}");
             log::info!("RDP : fin de session pendant la réactivation : {reason}");
             return Ok(Err(if user_ended(&reason) { ended(text) } else { text }));
         }
@@ -1573,7 +1574,7 @@ async fn active_session(
                             let _ = writer.write_all(&f).await;
                         }
                     }
-                    return Ok("session RDP fermée".into());
+                    return Ok(tr!("session RDP fermée", "RDP session closed"));
                 }
                 Some(Cmd::Viewer(ws)) => {
                     let (s, mut stream) = (*ws).split();
@@ -1753,7 +1754,7 @@ async fn active_session(
                     Ok(f) => f,
                     // the server closed the connection cleanly (xrdp logoff, …)
                     Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                        return Ok(ended("session RDP fermée par le serveur"));
+                        return Ok(ended(tr!("session RDP fermée par le serveur", "RDP session closed by the server")));
                     }
                     Err(e) => return Err(e.to_string()),
                 };
@@ -1827,7 +1828,7 @@ async fn active_session(
                     && let Some(t) = &udp
                 {
                     let reply = ironrdp_rdpeudp_tokio::TunnelMessage { sub_headers: replies, data: Vec::new() };
-                    t.send_message(reply).await.map_err(|e| format!("transport UDP : {e}"))?;
+                    t.send_message(reply).await.map_err(|e| tr!("transport UDP : {e}", "UDP transport: {e}"))?;
                 }
                 if let Some((rtt, kbps)) = measured {
                     link = Some(link_message(rtt, kbps));
@@ -1844,7 +1845,7 @@ async fn active_session(
                         log::debug!("RDP : données UDP reçues avant le basculement Soft-Sync, mises de côté");
                         udp_early.push(m.data);
                     } else {
-                        return Err("transport UDP : trop de données avant le basculement Soft-Sync".into());
+                        return Err(tr!("transport UDP : trop de données avant le basculement Soft-Sync", "UDP transport: too much data before the Soft-Sync switch"));
                     }
                 }
                 let mut outs = Vec::new();
@@ -2028,7 +2029,7 @@ async fn active_session(
                     }
                 }
                 ActiveStageOutput::Terminate(reason) => {
-                    let text = format!("session RDP terminée : {reason}");
+                    let text = tr!("session RDP terminée : {reason}", "RDP session ended: {reason}");
                     return Ok(if user_ended(&reason) { ended(text) } else { text });
                 }
                 _ => {}

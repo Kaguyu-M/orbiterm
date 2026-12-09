@@ -151,9 +151,9 @@ async fn read_line(s: &mut TcpStream, inp: &mut Input, echo: bool) -> std::io::R
         if inp.pending.is_empty() {
             let n = tokio::time::timeout(Duration::from_secs(60), s.read(&mut buf))
                 .await
-                .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "délai de connexion dépassé"))??;
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, tr!("délai de connexion dépassé", "connection timed out")))??;
             if n == 0 {
-                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "déconnecté"));
+                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, tr!("déconnecté", "disconnected")));
             }
             let (data, ev) = inp.dec.feed(&buf[..n]);
             for Event::Size(w, h) in ev {
@@ -199,10 +199,10 @@ async fn client(mut s: TcpStream, peer: SocketAddr, ctx: &Ctx) -> std::io::Resul
         let pw = read_line(&mut s, &mut inp, false).await?;
         if !ctx.password.is_empty() && user == ctx.cfg.user && pw == ctx.password {
             ok = true;
-            ctx.log.log(format!("{} connecté en tant que {user}", peer.ip()));
+            ctx.log.log(tr!("{} connecté en tant que {user}", "{} signed in as {user}", peer.ip()));
             break;
         }
-        ctx.log.log(format!("{} connexion refusée pour « {user} »", peer.ip()));
+        ctx.log.log(tr!("{} connexion refusée pour « {user} »", "{} sign-in refused for “{user}”", peer.ip()));
         tokio::time::sleep(Duration::from_secs(1)).await;
         inp.pending.clear(); // no type-ahead after a failure
         s.write_all(b"Login incorrect\r\n\r\n").await?;
@@ -263,7 +263,7 @@ async fn client(mut s: TcpStream, peer: SocketAddr, ctx: &Ctx) -> std::io::Resul
         _ = from_client => {}
     }
     pty.kill();
-    ctx.log.log(format!("{} déconnecté", peer.ip()));
+    ctx.log.log(tr!("{} déconnecté", "{} disconnected", peer.ip()));
     Ok(())
 }
 

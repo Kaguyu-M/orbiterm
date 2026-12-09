@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // One xterm.js terminal bound to one backend connection (any protocol).
   import { clipRead, clipWrite } from "./clipboard";
   import { ZmodemBridge } from "./zmodem";
@@ -100,7 +101,7 @@
     }
     const opts = { caseSensitive: matchCase, decorations: SEARCH_DECO };
     const ok = back ? search.findPrevious(query, opts) : search.findNext(query, opts);
-    if (!ok) found = "aucun résultat";
+    if (!ok) found = tr("aucun résultat");
   }
   function closeSearch() {
     searchOpen = false;
@@ -176,7 +177,7 @@
     search = new SearchAddon();
     term.loadAddon(search);
     search.onDidChangeResults(({ resultIndex, resultCount }) => {
-      found = resultCount === 0 ? "aucun résultat" : resultIndex >= 0 ? `${resultIndex + 1} / ${resultCount}` : `${resultCount}`;
+      found = resultCount === 0 ? tr("aucun résultat") : resultIndex >= 0 ? `${resultIndex + 1} / ${resultCount}` : `${resultCount}`;
     });
     term.open(host);
     // a font shipped with Orbiterm is read on first use: measure the cells again once it is there
@@ -357,7 +358,7 @@
     <input
       bind:this={searchInput}
       bind:value={query}
-      placeholder="Rechercher dans le terminal"
+      placeholder={tr("Rechercher dans le terminal")}
       spellcheck="false"
       oninput={() => find()}
       onkeydown={(e) => {
@@ -371,10 +372,10 @@
       }}
     />
     <span class="count">{found}</span>
-    <button class:on={matchCase} title="Respecter la casse" onclick={() => { matchCase = !matchCase; find(); }}>Aa</button>
-    <button title="Précédent (Maj+Entrée)" onclick={() => find(true)}>▲</button>
-    <button title="Suivant (Entrée)" onclick={() => find()}>▼</button>
-    <button title="Fermer (Échap)" onclick={closeSearch}>✕</button>
+    <button class:on={matchCase} title={tr("Respecter la casse")} onclick={() => { matchCase = !matchCase; find(); }}>Aa</button>
+    <button title={tr("Précédent (Maj+Entrée)")} onclick={() => find(true)}>▲</button>
+    <button title={tr("Suivant (Entrée)")} onclick={() => find()}>▼</button>
+    <button title={tr("Fermer (Échap)")} onclick={closeSearch}>✕</button>
   </div>
 {/if}
 

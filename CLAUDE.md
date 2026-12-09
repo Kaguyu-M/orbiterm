@@ -6,8 +6,14 @@ conception : `docs/CONCEPTION.md`.
 
 ## Langue et style
 
-- Répondre à l'utilisateur **en français**. Textes de l'interface, messages de commit et docs : français.
-  Commentaires du code : anglais.
+- Répondre à l'utilisateur **en français**. Messages de commit et docs : français. Commentaires du code : anglais.
+- Interface bilingue (français par défaut, anglais ; réglage Paramètres → Affichage → Langue, « auto » = langue
+  du système). Le texte français sert de clé : `tr("Fermer")` dans le frontend (`src/lib/i18n.svelte.ts`),
+  avec son anglais dans `src/lib/i18n-en.ts` ; `{nom}` pour les valeurs (`tr("{n} fichier(s)", { n })`), jamais
+  de texte construit avec `${…}`. Les tables constantes de module utilisent `tk(…)` (ou un getter) et `tr` à
+  l'affichage. Côté Rust, `tr!("français {x}", "English {x}")` (`src-tauri/src/i18n.rs`) pour tout message
+  montré dans l'interface ; `AppError` s'affiche dans la langue choisie (`message()`).
+  `npm run i18n` vérifie qu'aucune traduction ne manque (exigé par la CI).
 - Commits : auteur `Kaguyu-M <213601983+Kaguyu-M@users.noreply.github.com>` (adresse noreply : ne jamais
   utiliser d'autre adresse), passé par `git -c user.name=… -c user.email=…` ou la config locale du dépôt.
   Message terminé par la ligne `Co-Authored-By:` de Claude.
@@ -20,6 +26,7 @@ conception : `docs/CONCEPTION.md`.
 ```bash
 npm ci
 npm run check                     # svelte-check (exigé par la CI)
+npm run i18n                      # traductions anglaises complètes (exigé par la CI)
 npm run build                     # frontend
 cd src-tauri && cargo test --locked   # tests unitaires + bout en bout (exigés par la CI)
 cd src-tauri && cargo clippy --locked --all-targets -- -D warnings   # exigé par la CI (Windows et Linux)

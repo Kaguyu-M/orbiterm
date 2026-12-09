@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import Modal from "./Modal.svelte";
@@ -35,48 +36,47 @@
     const f = await open({
       multiple: false,
       directory: false,
-      title: "Fichier de sessions à importer",
+      title: tr("Fichier de sessions à importer"),
       filters: [
-        { name: "Sessions MobaXterm (.ini, .moba)", extensions: ["ini", "moba", "mxtsessions"] },
-        { name: "Tous les fichiers (config OpenSSH…)", extensions: ["*"] },
+        { name: tr("Sessions MobaXterm (.ini, .moba)"), extensions: ["ini", "moba", "mxtsessions"] },
+        { name: tr("Tous les fichiers (config OpenSSH…)"), extensions: ["*"] },
       ],
     });
     if (typeof f === "string") await run("file", f);
   }
 </script>
 
-<Modal title="Importer des sessions" onclose={() => (app.showImport = false)} width="640px">
+<Modal title={tr("Importer des sessions")} onclose={() => (app.showImport = false)} width="640px">
   <p class="intro">
-    Les sessions sont ajoutées dans un dossier « Import … » en conservant l'arborescence d'origine. Les mots de passe ne sont
-    <b>jamais</b> importés : ils seront demandés à la première connexion. Une session déjà importée n'est pas dupliquée.
+    {tr("Les sessions sont ajoutées dans un dossier « Import … » en conservant l'arborescence d'origine. Les mots de passe ne sont jamais importés : ils seront demandés à la première connexion. Une session déjà importée n'est pas dupliquée.")}
   </p>
 
   <div class="sources">
     {#if loading}
-      <p class="muted">Recherche des sessions sur ce poste…</p>
+      <p class="muted">{tr("Recherche des sessions sur ce poste…")}</p>
     {:else}
       {#each sources as s (s.id)}
         <div class="src" data-source={s.id}>
           <Icon name={ICONS[s.id] ?? "file"} size={28} />
           <div class="info">
-            <b>{s.label}</b> — {s.count} session(s)
+            <b>{s.label}</b> — {tr("{n} session(s)", { n: s.count })}
             <div class="path" title={s.path}>{s.path}</div>
           </div>
           <button class="primary" disabled={!!busy || !s.count} onclick={() => run(s.id)}>
-            {busy === s.id ? "Import…" : "Importer"}
+            {busy === s.id ? tr("Import…") : tr("Importer")}
           </button>
         </div>
       {:else}
-        <p class="muted">Aucune configuration MobaXterm, PuTTY ou OpenSSH trouvée sur ce poste.</p>
+        <p class="muted">{tr("Aucune configuration MobaXterm, PuTTY ou OpenSSH trouvée sur ce poste.")}</p>
       {/each}
     {/if}
     <div class="src">
       <Icon name="folder_open" size={28} />
       <div class="info">
-        <b>Depuis un fichier…</b>
-        <div class="path">MobaXterm.ini, export .moba / .mxtsessions, ou fichier de configuration OpenSSH</div>
+        <b>{tr("Depuis un fichier…")}</b>
+        <div class="path">{tr("MobaXterm.ini, export .moba / .mxtsessions, ou fichier de configuration OpenSSH")}</div>
       </div>
-      <button disabled={!!busy} onclick={fromFile}>{busy === "file" ? "Import…" : "Choisir…"}</button>
+      <button disabled={!!busy} onclick={fromFile}>{busy === "file" ? tr("Import…") : tr("Choisir…")}</button>
     </div>
   </div>
 
@@ -86,10 +86,10 @@
     <div class="report" data-report>
       <Icon name="info" size={18} />
       <div>
-        <b>{r.source}</b> : {r.added} session(s) ajoutée(s), {r.folders} dossier(s) créé(s){r.duplicates ? `, ${r.duplicates} déjà présente(s)` : ""}.
+        <b>{r.source}</b> : {tr("{a} session(s) ajoutée(s), {f} dossier(s) créé(s)", { a: r.added, f: r.folders })}{r.duplicates ? ", " + tr("{n} déjà présente(s)", { n: r.duplicates }) : ""}.
         {#if r.skipped.length}
           <details>
-            <summary>{r.skipped.length} entrée(s) ignorée(s)</summary>
+            <summary>{tr("{n} entrée(s) ignorée(s)", { n: r.skipped.length })}</summary>
             <ul>{#each r.skipped as sk (sk)}<li>{sk}</li>{/each}</ul>
           </details>
         {/if}
@@ -98,7 +98,7 @@
   {/each}
 
   {#snippet actions()}
-    <button class="primary dlg" onclick={() => (app.showImport = false)}>Fermer</button>
+    <button class="primary dlg" onclick={() => (app.showImport = false)}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

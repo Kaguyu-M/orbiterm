@@ -166,7 +166,7 @@ pub async fn install(progress: impl Fn(String) + Send + 'static) -> AppResult<XS
         return Ok(status());
     }
     let Some(exe) = winget() else {
-        return Err(AppError::Unsupported("winget est introuvable : installe VcXsrv depuis son site (vcxsrv.com)".into()));
+        return Err(AppError::Unsupported(tr!("winget est introuvable : installe VcXsrv depuis son site (vcxsrv.com)", "winget not found: install VcXsrv from its site (vcxsrv.com)")));
     };
     let mut cmd = tokio::process::Command::new(exe);
     cmd.args(install_args()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
@@ -192,7 +192,7 @@ pub async fn install(progress: impl Fn(String) + Send + 'static) -> AppResult<XS
     let st = status();
     if st.kind.is_empty() {
         let detail = if last.is_empty() { String::new() } else { format!(" — {last}") };
-        return Err(AppError::Conn(format!("l'installation de VcXsrv n'a pas abouti (winget, code {}){detail}", code.code().unwrap_or(-1))));
+        return Err(AppError::Conn(tr!("l'installation de VcXsrv n'a pas abouti (winget, code {}){detail}", "the VcXsrv installation failed (winget, code {}){detail}", code.code().unwrap_or(-1))));
     }
     Ok(st)
 }
@@ -246,7 +246,10 @@ pub fn start() -> AppResult<XServerStatus> {
     }
     let Some((kind, path)) = find_server() else {
         return Err(AppError::Unsupported(
-            "aucun serveur X trouvé. Installe VcXsrv depuis Paramètres → Configuration → Serveur X (ou : winget install marha.VcXsrv), puis réessaie.".into(),
+            tr!(
+                "aucun serveur X trouvé. Installe VcXsrv depuis Paramètres → Configuration → Serveur X (ou : winget install marha.VcXsrv), puis réessaie.",
+                "no X server found. Install VcXsrv from Settings → Configuration → X server (or: winget install marha.VcXsrv), then try again."
+            ),
         ));
     };
     let mut cmd = std::process::Command::new(&path);

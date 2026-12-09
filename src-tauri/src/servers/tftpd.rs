@@ -37,7 +37,7 @@ pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> s
                 transfers.spawn(async move {
                     let _g = ctx.log.client();
                     if let Err(e) = transfer(&pkt, peer, local_ip, &ctx).await {
-                        ctx.log.log(format!("{} erreur : {e}", peer.ip()));
+                        ctx.log.log(tr!("{} erreur : {e}", "{} error: {e}", peer.ip()));
                     }
                 });
                 while transfers.try_join_next().is_some() {}
@@ -138,7 +138,7 @@ async fn transfer(pkt: &[u8], peer: SocketAddr, local_ip: std::net::IpAddr, ctx:
             Ok(f) if path.is_file() => f,
             _ => {
                 sock.send(&error_pkt(1, "file not found")).await?;
-                ctx.log.log(format!("{} lecture {vname} : introuvable", peer.ip()));
+                ctx.log.log(tr!("{} lecture {vname} : introuvable", "{} read {vname}: not found", peer.ip()));
                 return Ok(());
             }
         };
@@ -163,7 +163,7 @@ async fn transfer(pkt: &[u8], peer: SocketAddr, local_ip: std::net::IpAddr, ctx:
             pkt.extend(block.to_be_bytes());
             pkt.extend(&data[..n]);
             if !send_wait(&sock, &pkt, block, timeout).await? {
-                ctx.log.log(format!("{} lecture {vname} : abandon (pas d'accusé)", peer.ip()));
+                ctx.log.log(tr!("{} lecture {vname} : abandon (pas d'accusé)", "{} read {vname}: given up (no acknowledgement)", peer.ip()));
                 return Ok(());
             }
             total += n as u64;
@@ -172,11 +172,11 @@ async fn transfer(pkt: &[u8], peer: SocketAddr, local_ip: std::net::IpAddr, ctx:
             }
             block = block.wrapping_add(1);
         }
-        ctx.log.log(format!("{} a téléchargé {vname} ({total} octets)", peer.ip()));
+        ctx.log.log(tr!("{} a téléchargé {vname} ({total} octets)", "{} downloaded {vname} ({total} bytes)", peer.ip()));
     } else {
         if !ctx.cfg.writable {
             sock.send(&error_pkt(2, "access violation (read-only server)")).await?;
-            ctx.log.log(format!("{} envoi {vname} refusé (lecture seule)", peer.ip()));
+            ctx.log.log(tr!("{} envoi {vname} refusé (lecture seule)", "{} upload {vname} refused (read only)", peer.ip()));
             return Ok(());
         }
         if let Some(parent) = path.parent() {
@@ -212,7 +212,7 @@ async fn transfer(pkt: &[u8], peer: SocketAddr, local_ip: std::net::IpAddr, ctx:
                 }
             }
             let Some(n) = got else {
-                ctx.log.log(format!("{} envoi {vname} : abandon (délai dépassé)", peer.ip()));
+                ctx.log.log(tr!("{} envoi {vname} : abandon (délai dépassé)", "{} upload {vname}: given up (timed out)", peer.ip()));
                 return Ok(());
             };
             f.write_all(&buf[4..4 + n]).await?;
@@ -226,7 +226,7 @@ async fn transfer(pkt: &[u8], peer: SocketAddr, local_ip: std::net::IpAddr, ctx:
             expect = expect.wrapping_add(1);
         }
         f.flush().await?;
-        ctx.log.log(format!("{} a envoyé {vname} ({total} octets)", peer.ip()));
+        ctx.log.log(tr!("{} a envoyé {vname} ({total} octets)", "{} uploaded {vname} ({total} bytes)", peer.ip()));
     }
     Ok(())
 }

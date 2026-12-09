@@ -203,7 +203,7 @@ impl TcpTermConnection {
                     }
                 }
             }
-            on_close(if clean { crate::ssh::ended("Connexion fermée") } else { "Connexion interrompue".into() });
+            on_close(if clean { crate::ssh::ended(tr!("Connexion fermée", "Connection closed")) } else { tr!("Connexion interrompue", "Connection interrupted") });
         });
         Ok(conn)
     }

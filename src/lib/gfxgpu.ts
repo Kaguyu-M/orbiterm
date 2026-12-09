@@ -1,3 +1,4 @@
+import { tr } from "./i18n.svelte";
 // Graphics pipeline composited by the tab: the backend forwards the surface commands of the RDP
 // graphics pipeline (MS-RDPEGFX) with H.264 still compressed on Windows, decoded to YUV planes
 // on Linux, where WebKitGTK has no usable H.264 decoder (see rdp_gpu.rs).
@@ -365,7 +366,7 @@ export class GpuCompositor {
         this.frames.set(ts, f);
         this.pump();
       },
-      error: (e) => this.fail(`décodeur H.264 : ${e.message}`),
+      error: (e) => this.fail(tr("décodeur H.264 : {msg}", { msg: e.message })),
     });
     this.decoder.configure({
       codec,
@@ -391,7 +392,7 @@ export class GpuCompositor {
         try {
           this.configure(c);
         } catch (e) {
-          this.fail(`décodeur H.264 : ${e}`);
+          this.fail(tr("décodeur H.264 : {msg}", { msg: String(e) }));
           return;
         }
       }
@@ -413,7 +414,7 @@ export class GpuCompositor {
         }),
       );
     } catch (e) {
-      this.fail(`décodeur H.264 : ${e}`);
+      this.fail(tr("décodeur H.264 : {msg}", { msg: String(e) }));
       return;
     }
     this.push({

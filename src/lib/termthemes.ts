@@ -1,3 +1,4 @@
+import { tr, tk } from "./i18n.svelte";
 // Colour themes of the terminals: the built-in ones and the user's own (made in the theme
 // editor of the settings, saved with the preferences).
 
@@ -10,32 +11,32 @@ export interface CustomTheme {
   colors: ThemeColors;
 }
 
-/** Keys of an xterm.js theme the editor shows, with their French labels. */
+/** Keys of an xterm.js theme the editor shows, with their labels (French text, translated with tr). */
 export const BASE_KEYS: Array<[string, string]> = [
-  ["background", "Fond"],
-  ["foreground", "Texte"],
-  ["cursor", "Curseur"],
-  ["cursorAccent", "Texte sous le curseur"],
-  ["selectionBackground", "Sélection"],
-  ["selectionForeground", "Texte sélectionné"],
+  ["background", tk("Fond")],
+  ["foreground", tk("Texte")],
+  ["cursor", tk("Curseur")],
+  ["cursorAccent", tk("Texte sous le curseur")],
+  ["selectionBackground", tk("Sélection")],
+  ["selectionForeground", tk("Texte sélectionné")],
 ];
 export const ANSI_KEYS: Array<[string, string]> = [
-  ["black", "Noir"],
-  ["red", "Rouge"],
-  ["green", "Vert"],
-  ["yellow", "Jaune"],
-  ["blue", "Bleu"],
-  ["magenta", "Magenta"],
-  ["cyan", "Cyan"],
-  ["white", "Blanc"],
-  ["brightBlack", "Noir vif"],
-  ["brightRed", "Rouge vif"],
-  ["brightGreen", "Vert vif"],
-  ["brightYellow", "Jaune vif"],
-  ["brightBlue", "Bleu vif"],
-  ["brightMagenta", "Magenta vif"],
-  ["brightCyan", "Cyan vif"],
-  ["brightWhite", "Blanc vif"],
+  ["black", tk("Noir")],
+  ["red", tk("Rouge")],
+  ["green", tk("Vert")],
+  ["yellow", tk("Jaune")],
+  ["blue", tk("Bleu")],
+  ["magenta", tk("Magenta")],
+  ["cyan", tk("Cyan")],
+  ["white", tk("Blanc")],
+  ["brightBlack", tk("Noir vif")],
+  ["brightRed", tk("Rouge vif")],
+  ["brightGreen", tk("Vert vif")],
+  ["brightYellow", tk("Jaune vif")],
+  ["brightBlue", tk("Bleu vif")],
+  ["brightMagenta", tk("Magenta vif")],
+  ["brightCyan", tk("Cyan vif")],
+  ["brightWhite", tk("Blanc vif")],
 ];
 
 /** xterm.js defaults, for the colours a built-in theme leaves out. */
@@ -99,16 +100,16 @@ export const BUILTIN_THEMES: Record<string, ThemeColors> = {
 };
 
 export const BUILTIN_LABELS: Array<[string, string]> = [
-  ["dark", "Noir"],
-  ["light", "Clair"],
-  ["solarized", "Solarized"],
-  ["orbiterm", "Orbiterm brun"],
-  ["creme", "Orbiterm crème"],
-  ["cyber", "Cyberpunk néon"],
-  ["graphite", "Gris sombre"],
-  ["graphite-light", "Gris clair"],
-  ["ascii", "ASCII (texte noir et gris)"],
-  ["sorciere", "Sorcière verte (inspiré de C.C.)"],
+  ["dark", tk("Noir")],
+  ["light", tk("Clair")],
+  ["solarized", tk("Solarized")],
+  ["orbiterm", tk("Orbiterm brun")],
+  ["creme", tk("Orbiterm crème")],
+  ["cyber", tk("Cyberpunk néon")],
+  ["graphite", tk("Gris sombre")],
+  ["graphite-light", tk("Gris clair")],
+  ["ascii", tk("ASCII (texte noir et gris)")],
+  ["sorciere", tk("Sorcière verte (inspiré de C.C.)")],
 ];
 
 /** Colours of theme `id` (a custom theme unknown here falls back to "dark"). */
@@ -125,7 +126,7 @@ export function fullColors(id: string, custom: CustomTheme[] = []): ThemeColors 
 
 /** Options of a theme <select>: built-in themes, then the user's. */
 export function themeChoices(custom: CustomTheme[] = []): Array<[string, string]> {
-  return [...BUILTIN_LABELS, ...custom.map((t): [string, string] => [t.id, `${t.name} (personnalisé)`])];
+  return [...BUILTIN_LABELS.map(([id, l]): [string, string] => [id, tr(l)]), ...custom.map((t): [string, string] => [t.id, tr("{name} (personnalisé)", { name: t.name })])];
 }
 
 /** Relative luminance of a #rrggbb colour (0 = black, 1 = white). */
@@ -178,5 +179,5 @@ export function parseScheme(text: string): { name: string; colors: ThemeColors }
     if (known.has(key) && typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim())) colors[key] = v.trim().toLowerCase();
   }
   if (!colors.background && !colors.foreground) return null;
-  return { name: typeof src.name === "string" && src.name.trim() ? src.name.trim() : "Thème importé", colors };
+  return { name: typeof src.name === "string" && src.name.trim() ? src.name.trim() : tr("Thème importé"), colors };
 }

@@ -69,7 +69,7 @@ fn cert_summary(cert: &Certificate) -> String {
         return problem;
     }
     if cert.valid_before() == u64::MAX {
-        return "certificat sans date de fin".into();
+        return tr!("certificat sans date de fin", "certificate without an end date");
     }
     let end = chrono::DateTime::from_timestamp(cert.valid_before().min(i64::MAX as u64) as i64, 0)
         .map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
@@ -187,17 +187,17 @@ pub async fn system() -> Option<Dyn> {
 }
 
 /// Name of the system agent found (for the settings window).
-pub async fn system_name() -> Option<&'static str> {
+pub async fn system_name() -> Option<String> {
     #[cfg(windows)]
     {
         if tokio::net::windows::named_pipe::ClientOptions::new().open(r"\\.\pipe\openssh-ssh-agent").is_ok() {
-            return Some("agent OpenSSH de Windows");
+            return Some(tr!("agent OpenSSH de Windows", "Windows OpenSSH agent"));
         }
-        system().await.map(|_| "Pageant")
+        system().await.map(|_| "Pageant".to_string())
     }
     #[cfg(not(windows))]
     {
-        system().await.map(|_| "agent SSH du système (SSH_AUTH_SOCK)")
+        system().await.map(|_| tr!("agent SSH du système (SSH_AUTH_SOCK)", "system SSH agent (SSH_AUTH_SOCK)"))
     }
 }
 
@@ -479,7 +479,7 @@ pub struct AgentState {
 
 #[tauri::command]
 pub async fn agent_state() -> AgentState {
-    AgentState { keys: list().await, system: system_name().await.unwrap_or_default().to_string() }
+    AgentState { keys: list().await, system: system_name().await.unwrap_or_default() }
 }
 
 /// Loads a private key file into the internal agent.

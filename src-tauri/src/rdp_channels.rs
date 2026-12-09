@@ -204,7 +204,7 @@ pub fn rdpdr_dvc() -> (RdpdrDvc, mpsc::UnboundedReceiver<Vec<u8>>) {
 pub fn drive_channel(dir: &Path) -> Result<Rdpdr, String> {
     let dir = dir.canonicalize().map_err(|e| format!("{} : {e}", dir.display()))?;
     if !dir.is_dir() {
-        return Err(format!("{} n'est pas un dossier", dir.display()));
+        return Err(tr!("{} n'est pas un dossier", "{} is not a folder", dir.display()));
     }
     let name = share_name(&dir);
     let computer = hostname();

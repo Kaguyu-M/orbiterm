@@ -5,48 +5,29 @@
 
 use serde::{Serialize, Serializer};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum AppError {
-    #[error("Mot de passe requis")]
     NeedPassword,
-    #[error("Passphrase de la clé privée requise")]
     NeedPassphrase,
-    #[error("Authentification refusée par le serveur")]
     AuthFailed,
-    #[error("Mot de passe du rebond SSH requis")]
     NeedJumpPassword,
-    #[error("Authentification refusée par le rebond SSH")]
     JumpAuthFailed,
     /// password of the rebound n° index + 1 of a chain (0 is NeedJumpPassword)
-    #[error("Mot de passe du rebond SSH n° {} requis", .0 + 1)]
     NeedHopPassword(usize),
-    #[error("Authentification refusée par le rebond SSH n° {}", .0 + 1)]
     HopAuthFailed(usize),
-    #[error("Clé d'hôte refusée")]
     HostKeyRejected,
-    #[error("Délai de connexion dépassé")]
     Timeout,
-    #[error("Session introuvable : {0}")]
     NotFound(String),
-    #[error("Chemin invalide : {0}")]
     InvalidPath(String),
-    #[error("Configuration : {0}")]
     Config(String),
-    #[error("Trousseau système : {0}")]
     Keyring(String),
-    #[error("SSH : {0}")]
     Ssh(String),
-    #[error("SFTP : {0}")]
     Sftp(String),
-    #[error("{0}")]
     Conn(String),
-    #[error("Non pris en charge : {0}")]
     Unsupported(String),
     /// the destination of a transfer is already there (the interface may ask to replace it)
-    #[error("{0} existe déjà")]
     Exists(String),
-    #[error("E/S : {0}")]
-    Io(#[from] std::io::Error),
+    Io(std::io::Error),
 }
 
 impl AppError {
@@ -74,6 +55,59 @@ impl AppError {
         }
     }
 
+    /// The text in French (the default language).
+    fn french(&self) -> String {
+        match self {
+            AppError::NeedPassword => "Mot de passe requis".into(),
+            AppError::NeedPassphrase => "Passphrase de la clé privée requise".into(),
+            AppError::AuthFailed => "Authentification refusée par le serveur".into(),
+            AppError::NeedJumpPassword => "Mot de passe du rebond SSH requis".into(),
+            AppError::JumpAuthFailed => "Authentification refusée par le rebond SSH".into(),
+            AppError::NeedHopPassword(i) => format!("Mot de passe du rebond SSH n° {} requis", i + 1),
+            AppError::HopAuthFailed(i) => format!("Authentification refusée par le rebond SSH n° {}", i + 1),
+            AppError::HostKeyRejected => "Clé d'hôte refusée".into(),
+            AppError::Timeout => "Délai de connexion dépassé".into(),
+            AppError::NotFound(v) => format!("Session introuvable : {v}"),
+            AppError::InvalidPath(v) => format!("Chemin invalide : {v}"),
+            AppError::Config(v) => format!("Configuration : {v}"),
+            AppError::Keyring(v) => format!("Trousseau système : {v}"),
+            AppError::Ssh(v) => format!("SSH : {v}"),
+            AppError::Sftp(v) => format!("SFTP : {v}"),
+            AppError::Conn(v) => v.clone(),
+            AppError::Unsupported(v) => format!("Non pris en charge : {v}"),
+            AppError::Exists(v) => format!("{v} existe déjà"),
+            AppError::Io(v) => format!("E/S : {v}"),
+        }
+    }
+
+    /// The text in the language of the interface (also the Display of the error).
+    pub fn message(&self) -> String {
+        if !crate::i18n::en() {
+            return self.french();
+        }
+        match self {
+            AppError::NeedPassword => "Password required".into(),
+            AppError::NeedPassphrase => "Private key passphrase required".into(),
+            AppError::AuthFailed => "Authentication refused by the server".into(),
+            AppError::NeedJumpPassword => "SSH jump host password required".into(),
+            AppError::JumpAuthFailed => "Authentication refused by the SSH jump host".into(),
+            AppError::NeedHopPassword(i) => format!("Password of SSH jump host {} required", i + 1),
+            AppError::HopAuthFailed(i) => format!("Authentication refused by SSH jump host {}", i + 1),
+            AppError::HostKeyRejected => "Host key refused".into(),
+            AppError::Timeout => "Connection timed out".into(),
+            AppError::NotFound(s) => format!("Session not found: {s}"),
+            AppError::InvalidPath(s) => format!("Invalid path: {s}"),
+            AppError::Config(s) => format!("Configuration: {s}"),
+            AppError::Keyring(s) => format!("System keyring: {s}"),
+            AppError::Ssh(s) => format!("SSH: {s}"),
+            AppError::Sftp(s) => format!("SFTP: {s}"),
+            AppError::Conn(s) => s.clone(),
+            AppError::Unsupported(s) => format!("Not supported: {s}"),
+            AppError::Exists(s) => format!("{s} already exists"),
+            AppError::Io(e) => format!("I/O: {e}"),
+        }
+    }
+
     /// Index of the rebound concerned by a jump-host error, in the chain (0 = the first one).
     pub fn hop(&self) -> Option<usize> {
         match self {
@@ -92,12 +126,33 @@ impl AppError {
     }
 }
 
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+
+impl std::error::Error for AppError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            AppError::Io(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for AppError {
+    fn from(e: std::io::Error) -> Self {
+        AppError::Io(e)
+    }
+}
+
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let mut st = s.serialize_struct("AppError", 3)?;
         st.serialize_field("kind", self.kind())?;
-        st.serialize_field("message", &self.to_string())?;
+        st.serialize_field("message", &self.message())?;
         // which rebound of a chain is concerned (jump-host errors only)
         st.serialize_field("hop", &self.hop())?;
         st.end()

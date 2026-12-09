@@ -1,3 +1,4 @@
+import { tr } from "./i18n.svelte";
 /** Multiple selection in a file list, as in a file manager. */
 export interface Selection {
   /** selected ids */
@@ -24,5 +25,5 @@ export function clickSelect(order: string[], cur: Selection, id: string, ev: { c
 
 /** "3 éléments" / the single name, for labels and confirmations. */
 export function countLabel(names: string[]): string {
-  return names.length === 1 ? `« ${names[0]} »` : `${names.length} éléments`;
+  return names.length === 1 ? `« ${names[0]} »` : tr("{n} éléments", { n: names.length });
 }

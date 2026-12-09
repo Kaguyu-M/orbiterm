@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, tr } from "./i18n.svelte";
   // A new version exists. The Windows installer is replaced from here (download, SHA-256
   // check against the publication, then the installer starts and Orbiterm closes); the other
   // kinds of installation are updated by their own tool, whose command is shown.
@@ -21,23 +22,23 @@
   let total = $state<number | null>(null);
   let error = $state("");
 
-  const mb = (n: number) => (n / 1048576).toFixed(1).replace(".", ",");
+  const mb = (n: number) => (n / 1048576).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const percent = $derived(total ? Math.min(100, Math.round((received / total) * 100)) : null);
   const open = $derived(app.tabs.length);
   const busy = $derived(step === "download" || step === "launch");
 
-  const HOW: Record<string, string> = {
-    scoop: "Cette copie a été installée avec Scoop : mettez-la à jour avec la commande",
-    deb: "Cette copie vient du paquet .deb : mettez-la à jour avec la commande",
-    rpm: "Cette copie vient du paquet .rpm : mettez-la à jour avec la commande",
-    pacman: "Cette copie vient du dépôt pacman : mettez-la à jour avec la commande",
-    nixos: "Cette copie fait partie de votre configuration NixOS : mettez-la à jour avec la commande",
-    "nix-profile": "Cette copie a été installée avec nix profile : mettez-la à jour avec la commande",
-    "home-manager": "Cette copie vient de Home Manager : mettez-la à jour avec la commande",
-    "nix-run": "Cette copie a été lancée avec nix run : relancez-la avec la commande",
-    portable: "Cette copie est la version portable : téléchargez le nouveau zip et remplacez le dossier.",
-    other: "Téléchargez la nouvelle version depuis la page de la publication.",
-  };
+  const HOW: Record<string, string> = $derived({
+    scoop: tr("Cette copie a été installée avec Scoop : mettez-la à jour avec la commande"),
+    deb: tr("Cette copie vient du paquet .deb : mettez-la à jour avec la commande"),
+    rpm: tr("Cette copie vient du paquet .rpm : mettez-la à jour avec la commande"),
+    pacman: tr("Cette copie vient du dépôt pacman : mettez-la à jour avec la commande"),
+    nixos: tr("Cette copie fait partie de votre configuration NixOS : mettez-la à jour avec la commande"),
+    "nix-profile": tr("Cette copie a été installée avec nix profile : mettez-la à jour avec la commande"),
+    "home-manager": tr("Cette copie vient de Home Manager : mettez-la à jour avec la commande"),
+    "nix-run": tr("Cette copie a été lancée avec nix run : relancez-la avec la commande"),
+    portable: tr("Cette copie est la version portable : téléchargez le nouveau zip et remplacez le dossier."),
+    other: tr("Téléchargez la nouvelle version depuis la page de la publication."),
+  });
 
   onMount(() => {
     api
@@ -67,22 +68,22 @@
   }
 </script>
 
-<Modal title="Mise à jour d'Orbiterm" onclose={() => !busy && onclose()} width="480px">
+<Modal title={tr("Mise à jour d'Orbiterm")} onclose={() => !busy && onclose()} width="480px">
   <div class="upd" data-update-dialog>
-    <p><b>La version {info.latest} est disponible</b> <span class="muted">(vous utilisez la {current}).</span></p>
+    <p><b>{tr("La version {v} est disponible", { v: info.latest })}</b> <span class="muted">{tr("(vous utilisez la {v}).", { v: current })}</span></p>
     {#if !mode}
       <p class="muted">…</p>
     {:else if mode.kind === "installer"}
       {#if step === "ask"}
-        <p>Orbiterm télécharge la nouvelle version, vérifie son empreinte SHA-256, l'installe sans rien vous demander, puis redémarre.</p>
-        {#if open}<p class="warn"><Icon name="info" size={14} /> {open} onglet{open > 1 ? "s ouverts seront fermés" : " ouvert sera fermé"}.</p>{/if}
+        <p>{tr("Orbiterm télécharge la nouvelle version, vérifie son empreinte SHA-256, l'installe sans rien vous demander, puis redémarre.")}</p>
+        {#if open}<p class="warn"><Icon name="info" size={14} /> {open > 1 ? tr("{n} onglets ouverts seront fermés.", { n: open }) : tr("1 onglet ouvert sera fermé.")}</p>{/if}
       {:else if step === "download"}
         <p data-update-progress>
-          Téléchargement… {mb(received)} Mo{total ? ` sur ${mb(total)} Mo` : ""}
+          {tr("Téléchargement…")} {mb(received)} {tr("Mo")}{total ? " " + tr("sur {n} Mo", { n: mb(total) }) : ""}
         </p>
         <progress max="100" value={percent ?? undefined}></progress>
       {:else if step === "launch"}
-        <p>Empreinte vérifiée. Installation en cours, Orbiterm va redémarrer…</p>
+        <p>{tr("Empreinte vérifiée. Installation en cours, Orbiterm va redémarrer…")}</p>
       {:else}
         <p class="error" data-update-error>{error}</p>
       {/if}
@@ -91,18 +92,18 @@
       {#if mode.hint}
         <div class="cmd">
           <code data-update-hint>{mode.hint}</code>
-          <button onclick={() => clipWrite(mode!.hint)} title="Copier la commande"><Icon name="copy" size={14} /></button>
+          <button onclick={() => clipWrite(mode!.hint)} title={tr("Copier la commande")}><Icon name="copy" size={14} /></button>
         </div>
       {/if}
       {#if mode.note}<p class="muted" data-update-note>{mode.note}</p>{/if}
     {/if}
-    <p><button class="link" onclick={() => openUrl(info.url).catch(() => {})}>Voir la publication et les nouveautés</button></p>
+    <p><button class="link" onclick={() => openUrl(info.url).catch(() => {})}>{tr("Voir la publication et les nouveautés")}</button></p>
   </div>
   {#snippet actions()}
-    <button class="dlg" disabled={busy} onclick={onskip} data-update-skip>Ignorer cette version</button>
-    <button class="dlg" disabled={busy} onclick={onclose} data-update-later>Plus tard</button>
+    <button class="dlg" disabled={busy} onclick={onskip} data-update-skip>{tr("Ignorer cette version")}</button>
+    <button class="dlg" disabled={busy} onclick={onclose} data-update-later>{tr("Plus tard")}</button>
     {#if mode?.kind === "installer"}
-      <button class="primary dlg" disabled={busy} onclick={install} data-update-install>{step === "error" ? "Réessayer" : "Mettre à jour"}</button>
+      <button class="primary dlg" disabled={busy} onclick={install} data-update-install>{step === "error" ? tr("Réessayer") : tr("Mettre à jour")}</button>
     {/if}
   {/snippet}
 </Modal>

@@ -1,5 +1,8 @@
 //! Orbiterm backend entry point.
 
+// first: its tr! macro is used by every module declared after it
+#[macro_use]
+pub mod i18n;
 pub mod agent;
 pub mod banner;
 pub mod rdstls;
@@ -156,6 +159,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::set_lang,
             commands::sessions_load,
             commands::session_save,
             commands::session_delete,

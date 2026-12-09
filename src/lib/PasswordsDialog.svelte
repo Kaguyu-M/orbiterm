@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Saved passwords manager: lists what Orbiterm keeps in the system keyring. The values
   // never reach the interface: a password can only be replaced or removed here.
   import { onMount } from "svelte";
@@ -8,11 +9,11 @@
   import { app } from "./app.svelte";
 
   const ROLES: Record<SavedSecret["role"], string> = {
-    session: "Session",
-    jump: "Passerelle SSH",
-    vnc: "Mot de passe VNC",
-    gateway: "Passerelle RD",
-    server: "Serveur intégré",
+    session: tr("Session"),
+    jump: tr("Passerelle SSH"),
+    vnc: tr("Mot de passe VNC"),
+    gateway: tr("Passerelle RD"),
+    server: tr("Serveur intégré"),
   };
 
   let rows = $state<SavedSecret[] | null>(null);
@@ -42,18 +43,18 @@
   const label = (r: SavedSecret) => `${ROLES[r.role].toLowerCase()} « ${r.name} »`;
 
   async function replace(r: SavedSecret) {
-    const a = await app.ask(`Nouveau mot de passe — ${label(r)}`, "", true);
+    const a = await app.ask(tr("Nouveau mot de passe — {name}", { name: label(r) }), "", true);
     if (!a?.value) return;
     try {
       await api.passwordReplace(r.account, a.value);
-      app.info("Mot de passe remplacé dans le trousseau.");
+      app.info(tr("Mot de passe remplacé dans le trousseau."));
     } catch (e) {
       error = asApiError(e).message;
     }
   }
 
   async function remove(accounts: string[], what: string) {
-    if (!accounts.length || !(await app.confirm(`Supprimer ${what} du trousseau ? Il sera redemandé à la prochaine connexion.`))) return;
+    if (!accounts.length || !(await app.confirm(tr("Supprimer {what} du trousseau ? Il sera redemandé à la prochaine connexion.", { what })))) return;
     try {
       await api.passwordsRemove(accounts);
     } catch (e) {
@@ -71,45 +72,44 @@
   }
 </script>
 
-<Modal title="Gestion des mots de passe" onclose={() => (app.showPasswords = false)} width="720px" align="end">
+<Modal title={tr("Gestion des mots de passe")} onclose={() => (app.showPasswords = false)} width="720px" align="end">
   <div data-passwords>
     <p class="muted">
-      Les mots de passe enregistrés sont conservés dans le trousseau du système (Gestionnaire d'identification de Windows, GNOME Keyring, KWallet…), jamais dans les fichiers d'Orbiterm. Ils ne sont pas affichés ici : tu peux
-      les remplacer ou les supprimer.
+      {tr("Les mots de passe enregistrés sont conservés dans le trousseau du système (Gestionnaire d'identification de Windows, GNOME Keyring, KWallet…), jamais dans les fichiers d'Orbiterm. Ils ne sont pas affichés ici : tu peux les remplacer ou les supprimer.")}
     </p>
     <div class="bar">
-      <input placeholder="Filtrer…" bind:value={filter} aria-label="Filtrer" spellcheck="false" />
-      <button type="button" onclick={refresh} title="Rafraîchir" aria-label="Rafraîchir"><Icon name="refresh" size={14} /></button>
+      <input placeholder={tr("Filtrer…")} bind:value={filter} aria-label={tr("Filtrer")} spellcheck="false" />
+      <button type="button" onclick={refresh} title={tr("Rafraîchir")} aria-label={tr("Rafraîchir")}><Icon name="refresh" size={14} /></button>
     </div>
     {#if error}<p class="err">{error}</p>{/if}
     {#if rows === null}
-      <p class="muted">Lecture du trousseau…</p>
+      <p class="muted">{tr("Lecture du trousseau…")}</p>
     {:else if !rows.length}
-      <p class="muted" data-pw-empty>Aucun mot de passe enregistré.</p>
+      <p class="muted" data-pw-empty>{tr("Aucun mot de passe enregistré.")}</p>
     {:else}
       <div class="scroll">
         <table>
           <thead>
             <tr>
-              <th class="c"><input type="checkbox" aria-label="Tout sélectionner" checked={allPicked} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th>
-              <th>Nom</th>
-              <th>Type</th>
-              <th>Compte</th>
-              <th>Serveur</th>
+              <th class="c"><input type="checkbox" aria-label={tr("Tout sélectionner")} checked={allPicked} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th>
+              <th>{tr("Nom")}</th>
+              <th>{tr("Type")}</th>
+              <th>{tr("Compte")}</th>
+              <th>{tr("Serveur")}</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {#each shown as r (r.account)}
               <tr data-pw-row={r.account}>
-                <td class="c"><input type="checkbox" aria-label="Sélectionner {r.name}" checked={picked.includes(r.account)} onchange={(e) => toggle(r.account, e.currentTarget.checked)} /></td>
+                <td class="c"><input type="checkbox" aria-label={tr("Sélectionner {name}", { name: r.name })} checked={picked.includes(r.account)} onchange={(e) => toggle(r.account, e.currentTarget.checked)} /></td>
                 <td class="name" title={r.name}>{r.name}</td>
                 <td>{ROLES[r.role]}{r.kind && r.role === "session" ? ` ${r.kind.toUpperCase()}` : ""}</td>
                 <td>{r.user || "—"}</td>
                 <td class="host" title={r.host}>{r.host}</td>
                 <td class="act">
-                  <button type="button" class="small" title="Remplacer le mot de passe" aria-label="Remplacer" onclick={() => replace(r)} data-pw-replace><Icon name="edit" size={14} /></button>
-                  <button type="button" class="small" title="Supprimer du trousseau" aria-label="Supprimer" onclick={() => remove([r.account], `le mot de passe de la ${label(r)}`)} data-pw-remove
+                  <button type="button" class="small" title={tr("Remplacer le mot de passe")} aria-label={tr("Remplacer")} onclick={() => replace(r)} data-pw-replace><Icon name="edit" size={14} /></button>
+                  <button type="button" class="small" title={tr("Supprimer du trousseau")} aria-label={tr("Supprimer")} onclick={() => remove([r.account], tr("le mot de passe de la {name}", { name: label(r) }))} data-pw-remove
                     ><Icon name="trash" size={14} /></button
                   >
                 </td>
@@ -118,12 +118,12 @@
           </tbody>
         </table>
       </div>
-      <p class="muted">{rows.length} mot(s) de passe enregistré(s){shown.length !== rows.length ? ` — ${shown.length} affiché(s)` : ""}.</p>
+      <p class="muted">{tr("{n} mot(s) de passe enregistré(s)", { n: rows.length })}{shown.length !== rows.length ? " — " + tr("{n} affiché(s)", { n: shown.length }) : ""}.</p>
     {/if}
   </div>
   {#snippet actions()}
-    <button class="dlg" disabled={!picked.length} onclick={() => remove(picked, `${picked.length} mot(s) de passe`)} data-pw-remove-picked>Supprimer la sélection</button>
-    <button class="primary dlg" onclick={() => (app.showPasswords = false)}>Fermer</button>
+    <button class="dlg" disabled={!picked.length} onclick={() => remove(picked, tr("{n} mot(s) de passe", { n: picked.length }))} data-pw-remove-picked>{tr("Supprimer la sélection")}</button>
+    <button class="primary dlg" onclick={() => (app.showPasswords = false)}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

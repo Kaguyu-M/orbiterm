@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // VNC viewer (noVNC) connected to the backend WebSocket bridge of the tab.
   import { clipRead } from "./clipboard";
   import type RFB from "@novnc/novnc";
@@ -43,10 +44,14 @@
   const s = (): Session => tab.session;
   const saved = () => !!s().id && s().remember_password;
 
+  /** the server refused the authentication (the tab ends as an error) */
+  let failed = false;
+
   async function start(connId: string) {
     rfb?.disconnect();
     connected = false;
-    status = "Connexion au serveur VNC…";
+    failed = false;
+    status = tr("Connexion au serveur VNC…");
     const url = await api.vncUrl(connId);
     let stored = saved() ? await api.vncPasswordGet(s().id).catch(() => null) : null;
     const Rfb = await loadRfb();
@@ -68,10 +73,10 @@
         return;
       }
       const a = await app.ask(
-        `Mot de passe VNC pour ${s().host}:${s().port}`,
+        tr("Mot de passe VNC pour {target}", { target: `${s().host}:${s().port}` }),
         "",
         true,
-        s().id ? "Mémoriser dans le trousseau du système" : undefined,
+        s().id ? tr("Mémoriser dans le trousseau du système") : undefined,
         saved(),
       );
       if (!a) {
@@ -82,15 +87,16 @@
       r.sendCredentials({ password: a.value });
     });
     r.addEventListener("securityfailure", (e) => {
-      const reason = (e as CustomEvent).detail.reason || "authentification refusée";
-      status = `Échec : ${reason}`;
+      const reason = (e as CustomEvent).detail.reason || tr("authentification refusée");
+      failed = true;
+      status = tr("Échec : {msg}", { msg: reason });
       if (s().id) api.vncPasswordSet(s().id, null).catch(() => {});
     });
     r.addEventListener("disconnect", (e) => {
       connected = false;
       if (rfb !== r) return;
-      if (!status.startsWith("Échec")) status = (e as CustomEvent).detail.clean ? "Déconnecté." : "Connexion perdue.";
-      tab.state = status.startsWith("Échec") ? "error" : "closed";
+      if (!failed) status = (e as CustomEvent).detail.clean ? tr("Déconnecté.") : tr("Connexion perdue.");
+      tab.state = failed ? "error" : "closed";
     });
   }
 
@@ -98,7 +104,7 @@
     const id = tab.connId;
     if (id && id !== attachedTo && screen) {
       attachedTo = id;
-      start(id).catch((e) => (status = `Échec : ${e?.message ?? e}`));
+      start(id).catch((e) => (status = tr("Échec : {msg}", { msg: e?.message ?? String(e) })));
     }
   });
 
@@ -125,11 +131,11 @@
   <div class="bar">
     <Icon name="vnc" size={16} />
     <span class="title">{desktop || `${s().host}:${s().port}`}</span>
-    <button title="Envoyer Ctrl+Alt+Suppr" disabled={!connected || viewOnly} onclick={() => rfb?.sendCtrlAltDel()}>Ctrl+Alt+Suppr</button>
-    <button title="Envoyer le presse-papiers local au serveur" disabled={!connected} onclick={pasteClipboard}><Icon name="copy" size={14} /> Presse-papiers</button>
-    <label class="chk"><input type="checkbox" bind:checked={scale} /> Ajuster</label>
-    <label class="chk"><input type="checkbox" bind:checked={viewOnly} /> Lecture seule</label>
-    <span class="state" class:ok={connected}>{connected ? "● connecté" : status}</span>
+    <button title={tr("Envoyer Ctrl+Alt+Suppr")} disabled={!connected || viewOnly} onclick={() => rfb?.sendCtrlAltDel()}>{tr("Ctrl+Alt+Suppr")}</button>
+    <button title={tr("Envoyer le presse-papiers local au serveur")} disabled={!connected} onclick={pasteClipboard}><Icon name="copy" size={14} /> {tr("Presse-papiers")}</button>
+    <label class="chk"><input type="checkbox" bind:checked={scale} /> {tr("Ajuster")}</label>
+    <label class="chk"><input type="checkbox" bind:checked={viewOnly} /> {tr("Lecture seule")}</label>
+    <span class="state" class:ok={connected}>{connected ? tr("● connecté") : status}</span>
   </div>
   <div class="screen" bind:this={screen} data-vnc></div>
   {#if !connected && status}

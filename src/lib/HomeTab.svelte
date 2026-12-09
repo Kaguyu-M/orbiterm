@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
   import { app } from "./app.svelte";
@@ -22,11 +23,11 @@
 
   function ago(t: number) {
     const m = Math.round((Date.now() - t) / 60000);
-    if (m < 1) return "à l'instant";
-    if (m < 60) return `il y a ${m} min`;
+    if (m < 1) return tr("à l'instant");
+    if (m < 60) return tr("il y a {n} min", { n: m });
     const h = Math.round(m / 60);
-    if (h < 24) return `il y a ${h} h`;
-    return new Date(t).toLocaleDateString();
+    if (h < 24) return tr("il y a {n} h", { n: h });
+    return new Date(t).toLocaleDateString(locale());
   }
 </script>
 
@@ -36,7 +37,7 @@
       <Logo size={52} />
       <div>
         <h1>Orbiterm</h1>
-        <p class="muted">Terminal, SSH, SFTP et outils réseau — Windows &amp; Linux</p>
+        <p class="muted">{tr("Terminal, SSH, SFTP et outils réseau — Windows & Linux")}</p>
       </div>
     </div>
 
@@ -44,15 +45,15 @@
       <button class="start" data-home="local" onclick={() => app.startLocalTerminal()}>
         <Icon name="terminal" size={34} />
         <span>
-          <b>Démarrer un terminal local</b>
-          <small>{app.shells[0]?.label ?? "shell du système"}</small>
+          <b>{tr("Démarrer un terminal local")}</b>
+          <small>{app.shells[0]?.label ?? tr("shell du système")}</small>
         </span>
       </button>
       <button class="start" data-home="new" onclick={() => app.newSession()}>
         <Icon name="session" size={34} />
         <span>
-          <b>Nouvelle session</b>
-          <small>SSH, Telnet, série{IS_WINDOWS ? ", WSL" : ""}…</small>
+          <b>{tr("Nouvelle session")}</b>
+          <small>SSH, Telnet, {tr("série")}{IS_WINDOWS ? ", WSL" : ""}…</small>
         </span>
       </button>
     </div>
@@ -61,7 +62,7 @@
       <Icon name="search" size={18} />
       <input
         bind:value={query}
-        placeholder="Rechercher une session enregistrée, ou saisir un serveur (utilisateur@hôte)"
+        placeholder={tr("Rechercher une session enregistrée, ou saisir un serveur (utilisateur@hôte)")}
         spellcheck="false"
       />
     </form>
@@ -77,7 +78,7 @@
       </div>
     {/if}
 
-    <h2>Sessions récentes</h2>
+    <h2>{tr("Sessions récentes")}</h2>
     <div class="list">
       {#each app.recent as r (r.at)}
         <button class="rec" onclick={() => app.openSession(r.session)} title={describe(r.session)}>
@@ -87,7 +88,7 @@
           <span class="t">{ago(r.at)}</span>
         </button>
       {:else}
-        <p class="muted">Aucune session récente.</p>
+        <p class="muted">{tr("Aucune session récente.")}</p>
       {/each}
     </div>
   </div>

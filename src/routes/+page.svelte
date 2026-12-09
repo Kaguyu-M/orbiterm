@@ -13,6 +13,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { theme } from "$lib/theme.svelte";
+  import { i18n, resolveLang, tr, tk } from "$lib/i18n.svelte";
   import { api, describe, forwardLabel, IS_WINDOWS, protocol, viewOf, type AuthPrompt, type HostKeyPrompt, type ServerKind } from "$lib/api";
   import { actionOf, menuLabel, type ActionId } from "$lib/shortcuts";
   import ShortcutsDialog from "$lib/ShortcutsDialog.svelte";
@@ -116,7 +117,7 @@
 
   function sessionItems(): MenuItem[] {
     const list = [...app.store.sessions].sort((a, b) => a.name.localeCompare(b.name));
-    if (!list.length) return [{ label: "(aucune session enregistrée)", disabled: true }];
+    if (!list.length) return [{ label: tr("(aucune session enregistrée)"), disabled: true }];
     return list.slice(0, 40).map((s) => ({ label: s.name, icon: protocol(s.kind).icon, action: () => app.openSession(s) }));
   }
 
@@ -131,16 +132,16 @@
 
   function macroItems(): MenuItem[] {
     const list: MenuItem[] = app.store.macros.map((m) => ({
-      label: `Rejouer : ${m.name}`,
+      label: tr("Rejouer : {name}", { name: m.name }),
       icon: "play",
       disabled: app.playing,
       action: () => app.playMacro(m),
     }));
     return [
       app.recording
-        ? { label: "Arrêter l'enregistrement", icon: "stop", action: () => app.stopRecording() }
-        : { label: "Enregistrer une macro", icon: "record", disabled: !app.active, action: () => app.startRecording() },
-      { label: "Gérer les macros", icon: "macro", action: () => openSide("macros") },
+        ? { label: tr("Arrêter l'enregistrement"), icon: "stop", action: () => app.stopRecording() }
+        : { label: tr("Enregistrer une macro"), icon: "record", disabled: !app.active, action: () => app.startRecording() },
+      { label: tr("Gérer les macros"), icon: "macro", action: () => openSide("macros") },
       ...(list.length ? [{ sep: true } as MenuItem, ...list] : []),
     ];
   }
@@ -154,76 +155,76 @@
     return [
       ...splitItems(),
       { sep: true },
-      { label: "Barre latérale", checked: app.prefs.sidebar, shortcut: sc("sidebar"), action: () => togglePref("sidebar") },
-      { label: "Barre d'outils", checked: app.prefs.toolbar, action: () => togglePref("toolbar") },
-      { label: "Barre de menus", checked: app.prefs.menubar, action: () => togglePref("menubar") },
-      { label: "Barre d'état", checked: app.prefs.statusbar, action: () => togglePref("statusbar") },
+      { label: tr("Barre latérale"), checked: app.prefs.sidebar, shortcut: sc("sidebar"), action: () => togglePref("sidebar") },
+      { label: tr("Barre d'outils"), checked: app.prefs.toolbar, action: () => togglePref("toolbar") },
+      { label: tr("Barre de menus"), checked: app.prefs.menubar, action: () => togglePref("menubar") },
+      { label: tr("Barre d'état"), checked: app.prefs.statusbar, action: () => togglePref("statusbar") },
       { sep: true },
-      { label: "Mode sombre", checked: document.documentElement.dataset.theme === "dark", action: toggleDark },
-      ...UI_THEMES.map((t) => ({ label: `Thème : ${t.label}`, checked: (app.prefs.uiTheme ?? "system") === t.id, action: () => setUiTheme(t.id) })),
+      { label: tr("Mode sombre"), checked: document.documentElement.dataset.theme === "dark", action: toggleDark },
+      ...UI_THEMES.map((t) => ({ label: tr("Thème : {name}", { name: t.label }), checked: (app.prefs.uiTheme ?? "system") === t.id, action: () => setUiTheme(t.id) })),
       { sep: true as const },
-      { label: "Plein écran", icon: "view", shortcut: sc("fullscreen"), action: toggleFullscreen },
+      { label: tr("Plein écran"), icon: "view", shortcut: sc("fullscreen"), action: toggleFullscreen },
       { sep: true },
-      { label: "Agrandir le texte", shortcut: sc("zoomIn"), disabled: !app.active, action: () => term()?.zoom(1) },
-      { label: "Réduire le texte", shortcut: sc("zoomOut"), disabled: !app.active, action: () => term()?.zoom(-1) },
-      { label: "Taille normale", shortcut: sc("zoomReset"), disabled: !app.active, action: () => term()?.zoom(0) },
+      { label: tr("Agrandir le texte"), shortcut: sc("zoomIn"), disabled: !app.active, action: () => term()?.zoom(1) },
+      { label: tr("Réduire le texte"), shortcut: sc("zoomOut"), disabled: !app.active, action: () => term()?.zoom(-1) },
+      { label: tr("Taille normale"), shortcut: sc("zoomReset"), disabled: !app.active, action: () => term()?.zoom(0) },
     ];
   }
 
-  const menus: Menu[] = [
+  const menus: Menu[] = $derived([
     {
-      label: "Terminal",
+      label: tr("Terminal"),
       items: () => [
-        { label: "Ouvrir un nouveau terminal local", icon: "terminal", shortcut: sc("newTerminal"), action: () => app.startLocalTerminal() },
+        { label: tr("Ouvrir un nouveau terminal local"), icon: "terminal", shortcut: sc("newTerminal"), action: () => app.startLocalTerminal() },
         ...app.shells.slice(1).map((sh) => ({
-          label: `Nouveau terminal : ${sh.label}`,
+          label: tr("Nouveau terminal : {name}", { name: sh.label }),
           icon: sh.id.startsWith("wsl:") ? "wsl" : "shell",
           action: () => app.startLocalTerminal(sh.id),
         })),
         { sep: true },
-        { label: "Copier", icon: "copy", shortcut: sc("copy"), disabled: !app.active, action: () => term()?.copy() },
-        { label: "Coller", shortcut: sc("paste"), disabled: !app.active, action: () => term()?.paste() },
-        { label: "Tout sélectionner", disabled: !app.active, action: () => term()?.selectAll() },
-        { label: "Rechercher…", icon: "search", shortcut: sc("search"), disabled: !app.active, action: () => term()?.search() },
-        { label: "Effacer l'historique", disabled: !app.active, action: () => term()?.clear() },
+        { label: tr("Copier"), icon: "copy", shortcut: sc("copy"), disabled: !app.active, action: () => term()?.copy() },
+        { label: tr("Coller"), shortcut: sc("paste"), disabled: !app.active, action: () => term()?.paste() },
+        { label: tr("Tout sélectionner"), disabled: !app.active, action: () => term()?.selectAll() },
+        { label: tr("Rechercher…"), icon: "search", shortcut: sc("search"), disabled: !app.active, action: () => term()?.search() },
+        { label: tr("Effacer l'historique"), disabled: !app.active, action: () => term()?.clear() },
         { sep: true },
-        { label: "MultiExec (saisie dans tous les terminaux)", icon: "multiexec", checked: app.multiExec, disabled: !app.tabs.length, action: () => app.toggleMultiExec() },
+        { label: tr("MultiExec (saisie dans tous les terminaux)"), icon: "multiexec", checked: app.multiExec, disabled: !app.tabs.length, action: () => app.toggleMultiExec() },
         { sep: true },
-        { label: "Renommer l'onglet", icon: "edit", disabled: !app.active, action: () => app.active && app.renameTab(app.active) },
-        { label: "Dupliquer l'onglet", icon: "copy", disabled: !app.active, action: () => app.active && app.duplicateTab(app.active) },
-        { label: "Reconnecter", icon: "refresh", disabled: !app.active, action: () => app.active && app.reconnect(app.active) },
-        { label: "Ouvrir une session SFTP séparée", icon: "sftp", disabled: app.active?.session.kind !== "ssh", action: () => app.active && app.openSeparateSftp(app.active) },
-        { label: "Fermer l'onglet", icon: "close", shortcut: sc("closeTab"), disabled: !app.active, action: () => app.active && app.closeTab(app.active) },
+        { label: tr("Renommer l'onglet"), icon: "edit", disabled: !app.active, action: () => app.active && app.renameTab(app.active) },
+        { label: tr("Dupliquer l'onglet"), icon: "copy", disabled: !app.active, action: () => app.active && app.duplicateTab(app.active) },
+        { label: tr("Reconnecter"), icon: "refresh", disabled: !app.active, action: () => app.active && app.reconnect(app.active) },
+        { label: tr("Ouvrir une session SFTP séparée"), icon: "sftp", disabled: app.active?.session.kind !== "ssh", action: () => app.active && app.openSeparateSftp(app.active) },
+        { label: tr("Fermer l'onglet"), icon: "close", shortcut: sc("closeTab"), disabled: !app.active, action: () => app.active && app.closeTab(app.active) },
         { sep: true },
-        { label: "Quitter", icon: "exit", action: quit },
+        { label: tr("Quitter"), icon: "exit", action: quit },
       ],
     },
     {
-      label: "Sessions",
+      label: tr("Sessions"),
       items: () => [
-        { label: "Nouvelle session", icon: "session", shortcut: sc("newSession"), action: () => app.newSession() },
-        { label: "Nouveau dossier", icon: "newfolder", action: () => app.newFolder("") },
-        { label: "Connexion rapide…", icon: "search", action: focusQuick },
+        { label: tr("Nouvelle session"), icon: "session", shortcut: sc("newSession"), action: () => app.newSession() },
+        { label: tr("Nouveau dossier"), icon: "newfolder", action: () => app.newFolder("") },
+        { label: tr("Connexion rapide…"), icon: "search", action: focusQuick },
         { sep: true },
-        { label: "Importer des sessions (MobaXterm, PuTTY, OpenSSH)…", icon: "download", action: () => (app.showImport = true) },
-        { label: "Exporter la configuration…", icon: "upload", action: () => app.exportConfig() },
-        { label: "Importer une configuration Orbiterm…", icon: "download", action: () => app.importConfig() },
+        { label: tr("Importer des sessions (MobaXterm, PuTTY, OpenSSH)…"), icon: "download", action: () => (app.showImport = true) },
+        { label: tr("Exporter la configuration…"), icon: "upload", action: () => app.exportConfig() },
+        { label: tr("Importer une configuration Orbiterm…"), icon: "download", action: () => app.importConfig() },
         { sep: true },
         ...sessionItems(),
       ],
     },
-    { label: "Affichage", items: viewItems },
+    { label: tr("Affichage"), items: viewItems },
     {
-      label: "Serveur X",
+      label: tr("Serveur X"),
       items: () => [
-        { label: "Démarrer le serveur X", icon: "xserver", disabled: !!app.xserver?.running, action: () => app.toggleX() },
-        { label: "Arrêter le serveur X", icon: "xserver_off", disabled: !(app.xserver?.running && app.xserver.owned), action: () => app.toggleX() },
+        { label: tr("Démarrer le serveur X"), icon: "xserver", disabled: !!app.xserver?.running, action: () => app.toggleX() },
+        { label: tr("Arrêter le serveur X"), icon: "xserver_off", disabled: !(app.xserver?.running && app.xserver.owned), action: () => app.toggleX() },
         { sep: true },
         { label: xInfo(), disabled: true },
       ],
     },
     {
-      label: "Outils",
+      label: tr("Outils"),
       items: () => [
         ...app.shells.map((sh) => ({
           label: sh.label,
@@ -231,11 +232,11 @@
           action: () => app.startLocalTerminal(sh.id),
         })),
         { sep: true },
-        { label: "Éditeur de texte (nouveau fichier)", icon: "edit", action: () => app.openEditor("") },
-        { label: "Ouvrir un fichier dans l'éditeur…", icon: "file", shortcut: sc("openEditor"), action: openInEditor },
-        { label: "Comparer deux fichiers…", icon: "split", action: () => app.openDiff("", "", "files") },
-        { label: "Comparer deux dossiers…", icon: "folder", action: () => app.openDiff("", "", "dirs") },
-        { label: "Générateur de clés SSH…", icon: "key", action: () => (app.netTool = "keygen") },
+        { label: tr("Éditeur de texte (nouveau fichier)"), icon: "edit", action: () => app.openEditor("") },
+        { label: tr("Ouvrir un fichier dans l'éditeur…"), icon: "file", shortcut: sc("openEditor"), action: openInEditor },
+        { label: tr("Comparer deux fichiers…"), icon: "split", action: () => app.openDiff("", "", "files") },
+        { label: tr("Comparer deux dossiers…"), icon: "folder", action: () => app.openDiff("", "", "dirs") },
+        { label: tr("Générateur de clés SSH…"), icon: "key", action: () => (app.netTool = "keygen") },
         { sep: true },
         ...netItems(),
         { sep: true },
@@ -243,59 +244,59 @@
       ],
     },
     {
-      label: "Paramètres",
+      label: tr("Paramètres"),
       items: () => [
-        { label: "Configuration…", icon: "settings", action: () => (app.showSettings = true) },
-        { label: "Gestion des mots de passe…", icon: "key", action: () => (app.showPasswords = true) },
-        { label: "Importer des sessions…", icon: "download", action: () => (app.showImport = true) },
+        { label: tr("Configuration…"), icon: "settings", action: () => (app.showSettings = true) },
+        { label: tr("Gestion des mots de passe…"), icon: "key", action: () => (app.showPasswords = true) },
+        { label: tr("Importer des sessions…"), icon: "download", action: () => (app.showImport = true) },
         { sep: true },
-        { label: "Exporter la configuration…", icon: "upload", action: () => app.exportConfig() },
-        { label: "Importer une configuration Orbiterm…", icon: "download", action: () => app.importConfig() },
+        { label: tr("Exporter la configuration…"), icon: "upload", action: () => app.exportConfig() },
+        { label: tr("Importer une configuration Orbiterm…"), icon: "download", action: () => app.importConfig() },
         { sep: true },
-        { label: "Afficher la barre latérale", checked: app.prefs.sidebar, action: () => togglePref("sidebar") },
+        { label: tr("Afficher la barre latérale"), checked: app.prefs.sidebar, action: () => togglePref("sidebar") },
       ],
     },
-    { label: "Macros", items: macroItems },
+    { label: tr("Macros"), items: macroItems },
     {
-      label: "Aide",
+      label: tr("Aide"),
       items: () => [
-        { label: "Raccourcis clavier", icon: "keyboard", action: () => (shortcuts = true) },
+        { label: tr("Raccourcis clavier"), icon: "keyboard", action: () => (shortcuts = true) },
         { sep: true },
-        { label: "Rechercher les mises à jour…", icon: "refresh", action: runUpdateCheck },
-        { label: "À propos d'Orbiterm", icon: "info", action: () => (about = true) },
+        { label: tr("Rechercher les mises à jour…"), icon: "refresh", action: runUpdateCheck },
+        { label: tr("À propos d'Orbiterm"), icon: "info", action: () => (about = true) },
       ],
     },
-  ];
+  ]);
 
   async function openInEditor() {
-    const picked = await openDialog({ multiple: true, directory: false, title: "Ouvrir dans l'éditeur" });
+    const picked = await openDialog({ multiple: true, directory: false, title: tr("Ouvrir dans l'éditeur") });
     for (const f of Array.isArray(picked) ? picked : picked ? [picked] : []) app.openEditor(f);
   }
 
   function netItems(): MenuItem[] {
     return [
-      { label: "Scanner de ports…", icon: "scan", action: () => (app.netTool = "scan") },
-      { label: "Ports ouverts / connexions…", icon: "ports", action: () => (app.netTool = "ports") },
-      { label: "Wake-on-LAN…", icon: "wol", action: () => (app.netTool = "wol") },
-      { label: "Gestionnaire de tunnels SSH", icon: "tunnel", action: openTunnels },
+      { label: tr("Scanner de ports…"), icon: "scan", action: () => (app.netTool = "scan") },
+      { label: tr("Ports ouverts / connexions…"), icon: "ports", action: () => (app.netTool = "ports") },
+      { label: tr("Wake-on-LAN…"), icon: "wol", action: () => (app.netTool = "wol") },
+      { label: tr("Gestionnaire de tunnels SSH"), icon: "tunnel", action: openTunnels },
     ];
   }
 
   const SERVER_LABELS: Array<[ServerKind, string, string]> = [
-    ["http", "Serveur HTTP", "web"],
-    ["tftp", "Serveur TFTP", "network"],
-    ["ftp", "Serveur FTP", "ftp"],
-    ["ssh", "Serveur SSH/SFTP", "ssh"],
-    ["telnet", "Serveur Telnet", "telnet"],
-    ["iperf", "Serveur Iperf", "scan"],
-    ["vnc", "Serveur VNC", "vnc"],
+    ["http", tk("Serveur HTTP"), "web"],
+    ["tftp", tk("Serveur TFTP"), "network"],
+    ["ftp", tk("Serveur FTP"), "ftp"],
+    ["ssh", tk("Serveur SSH/SFTP"), "ssh"],
+    ["telnet", tk("Serveur Telnet"), "telnet"],
+    ["iperf", tk("Serveur Iperf"), "scan"],
+    ["vnc", tk("Serveur VNC"), "vnc"],
   ];
   function serverItems(): MenuItem[] {
     return [
-      { label: "Serveurs intégrés…", icon: "servers", action: () => app.openServers() },
+      { label: tr("Serveurs intégrés…"), icon: "servers", action: () => app.openServers() },
       ...SERVER_LABELS.map(([k, l, icon]) => {
         const s = app.servers.find((x) => x.config.kind === k);
-        return { label: s?.running ? `${l} — actif (port ${s.port})` : l, icon, checked: !!s?.running, action: () => app.openServers(k) } as MenuItem;
+        return { label: s?.running ? tr("{name} — actif (port {port})", { name: tr(l), port: s.port }) : tr(l), icon, checked: !!s?.running, action: () => app.openServers(k) } as MenuItem;
       }),
     ];
   }
@@ -306,55 +307,55 @@
   }
 
   const toolsLeft: ToolButton[] = $derived([
-    { id: "session", label: "Session", icon: "session", title: "Nouvelle session (Ctrl+Maj+N)", action: () => app.newSession() },
+    { id: "session", label: tr("Session"), icon: "session", title: tr("Nouvelle session (Ctrl+Maj+N)"), action: () => app.newSession() },
     {
       id: "servers",
-      label: "Serveurs",
+      label: tr("Serveurs"),
       icon: "servers",
-      title: "Serveurs intégrés (HTTP, TFTP, FTP, SSH)",
+      title: tr("Serveurs intégrés (HTTP, TFTP, FTP, SSH)"),
       active: app.servers.some((s) => s.running),
       action: () => app.openServers(),
     },
     {
       id: "tools",
-      label: "Outils",
+      label: tr("Outils"),
       icon: "tools",
-      title: "Outils réseau",
+      title: tr("Outils réseau"),
       action: (e: MouseEvent) => dropMenu(e, [...netItems(), { sep: true }, ...app.shells.map((sh) => ({ label: sh.label, icon: sh.id.startsWith("wsl:") ? "wsl" : "shell", action: () => app.startLocalTerminal(sh.id) }))]),
     },
-    { id: "sessions", label: "Sessions", icon: "sessions", title: "Sessions enregistrées", action: (e: MouseEvent) => dropMenu(e, sessionItems()) },
-    { id: "view", label: "Affichage", icon: "view", action: (e: MouseEvent) => dropMenu(e, viewItems()) },
-    { id: "split", label: "Split", icon: "split", title: "Écran partagé", active: app.split !== "single", action: (e: MouseEvent) => dropMenu(e, splitItems()) },
+    { id: "sessions", label: tr("Sessions"), icon: "sessions", title: tr("Sessions enregistrées"), action: (e: MouseEvent) => dropMenu(e, sessionItems()) },
+    { id: "view", label: tr("Affichage"), icon: "view", action: (e: MouseEvent) => dropMenu(e, viewItems()) },
+    { id: "split", label: tr("Split"), icon: "split", title: tr("Écran partagé"), active: app.split !== "single", action: (e: MouseEvent) => dropMenu(e, splitItems()) },
     {
       id: "multiexec",
-      label: "MultiExec",
+      label: tr("MultiExec"),
       icon: "multiexec",
-      title: "Saisie simultanée dans tous les terminaux",
+      title: tr("Saisie simultanée dans tous les terminaux"),
       active: app.multiExec,
       disabled: !app.tabs.length && !app.multiExec,
       action: () => app.toggleMultiExec(),
     },
-    { id: "tunnel", label: "Tunnels", icon: "tunnel", title: "Gestionnaire de tunnels SSH", action: openTunnels },
-    { id: "settings", label: "Paramètres", icon: "settings", title: "Configuration", action: () => (app.showSettings = true) },
-    { id: "help", label: "Aide", icon: "help", action: () => (about = true) },
+    { id: "tunnel", label: tr("Tunnels"), icon: "tunnel", title: tr("Gestionnaire de tunnels SSH"), action: openTunnels },
+    { id: "settings", label: tr("Paramètres"), icon: "settings", title: tr("Configuration"), action: () => (app.showSettings = true) },
+    { id: "help", label: tr("Aide"), icon: "help", action: () => (about = true) },
   ]);
   const toolsRight: ToolButton[] = $derived([
     {
       id: "xserver",
-      label: "Serveur X",
+      label: tr("Serveur X"),
       icon: app.xserver?.running ? "xserver" : "xserver_off",
-      title: xInfo() + (app.xserver?.running ? "" : " — cliquer pour démarrer"),
+      title: xInfo() + (app.xserver?.running ? "" : tr(" — cliquer pour démarrer")),
       active: !!app.xserver?.running,
       action: () => app.toggleX(),
     },
-    { id: "exit", label: "Quitter", icon: "exit", action: () => quit() },
+    { id: "exit", label: tr("Quitter"), icon: "exit", action: () => quit() },
   ]);
 
   function xInfo() {
     const x = app.xserver;
-    if (!x || !x.kind) return x?.running ? "Serveur X actif (127.0.0.1:0)" : "Aucun serveur X installé (VcXsrv recommandé)";
-    if (x.kind === "native") return `Serveur X du système (${x.display})`;
-    return `${x.kind === "vcxsrv" ? "VcXsrv" : "Xming"} : ${x.running ? "actif sur " + x.display : "arrêté"}`;
+    if (!x || !x.kind) return x?.running ? tr("Serveur X actif (127.0.0.1:0)") : tr("Aucun serveur X installé (VcXsrv recommandé)");
+    if (x.kind === "native") return tr("Serveur X du système ({display})", { display: x.display });
+    return `${x.kind === "vcxsrv" ? "VcXsrv" : "Xming"} : ${x.running ? tr("actif sur {display}", { display: x.display }) : tr("arrêté")}`;
   }
 
   function openTunnels() {
@@ -365,18 +366,18 @@
   async function showForwards(t: Tab) {
     if (!t.connId) return;
     const list = await api.termForwards(t.connId).catch(() => []);
-    app.info(list.length ? list.map((f) => forwardLabel(f.forward, f.port)).join("\n") : "Aucune redirection de port sur cette session.");
+    app.info(list.length ? list.map((f) => forwardLabel(f.forward, f.port)).join("\n") : tr("Aucune redirection de port sur cette session."));
   }
 
   async function quit() {
     const unsaved = app.tabs.filter((t) => t.dirty);
     if (unsaved.length) {
       const names = unsaved.map((t) => `« ${t.title} »`).join(", ");
-      if (!(await app.confirm(`Modifications non enregistrées : ${names}. Quitter sans enregistrer ?`))) return;
+      if (!(await app.confirm(tr("Modifications non enregistrées : {names}. Quitter sans enregistrer ?", { names })))) return;
       for (const t of unsaved) t.dirty = false;
     }
     const open = app.tabs.filter((t) => t.state === "open" && t.session.kind !== "editor" && t.session.kind !== "diff").length;
-    if (open && app.prefs.confirmQuit && !(await app.confirm(`${open} session(s) ouverte(s). Quitter quand même ?`))) return;
+    if (open && app.prefs.confirmQuit && !(await app.confirm(tr("{n} session(s) ouverte(s). Quitter quand même ?", { n: open })))) return;
     await app.closeAllTabs();
     await getCurrentWindow().close();
   }
@@ -394,31 +395,31 @@
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Renommer l'onglet", icon: "edit", action: () => app.renameTab(t) },
-        { label: "Dupliquer l'onglet", icon: "copy", disabled: t.session.kind === "editor" || t.session.kind === "diff", action: () => app.duplicateTab(t) },
-        { label: "Reconnecter", icon: "refresh", disabled: t.session.kind === "editor" || t.session.kind === "diff", action: () => app.reconnect(t) },
+        { label: tr("Renommer l'onglet"), icon: "edit", action: () => app.renameTab(t) },
+        { label: tr("Dupliquer l'onglet"), icon: "copy", disabled: t.session.kind === "editor" || t.session.kind === "diff", action: () => app.duplicateTab(t) },
+        { label: tr("Reconnecter"), icon: "refresh", disabled: t.session.kind === "editor" || t.session.kind === "diff", action: () => app.reconnect(t) },
         {
-          label: "Redirections de ports actives…",
+          label: tr("Redirections de ports actives…"),
           icon: "tunnel",
           disabled: t.session.kind !== "ssh" || t.state !== "open",
           action: () => showForwards(t),
         },
         {
-          label: "Ouvrir une session SFTP séparée",
+          label: tr("Ouvrir une session SFTP séparée"),
           icon: "sftp",
           disabled: t.session.kind !== "ssh",
           action: () => app.openSeparateSftp(t),
         },
         { sep: true },
-        { label: "Fermer l'onglet", icon: "close", action: () => app.closeTab(t) },
+        { label: tr("Fermer l'onglet"), icon: "close", action: () => app.closeTab(t) },
         {
-          label: "Fermer les autres onglets",
+          label: tr("Fermer les autres onglets"),
           disabled: app.tabs.length < 2,
           action: async () => {
             for (const o of app.tabs.filter((x) => x.key !== t.key)) await app.closeTab(o);
           },
         },
-        { label: "Fermer tous les onglets", action: () => app.closeAllTabs() },
+        { label: tr("Fermer tous les onglets"), action: () => app.closeAllTabs() },
       ],
     };
   }
@@ -505,7 +506,20 @@
     getCurrentWindow().setTheme(known.dark === null ? null : dark ? "dark" : "light").catch(() => {});
   });
 
-  const stateLabel: Record<string, string> = { connecting: "connexion…", open: "connecté", closed: "terminé", error: "erreur" };
+  const stateLabel: Record<string, string> = {
+    get connecting() { return tr("connexion…"); },
+    get open() { return tr("connecté"); },
+    get closed() { return tr("terminé"); },
+    get error() { return tr("erreur"); },
+  };
+
+  // interface language (French / English / the system's)
+  $effect(() => {
+    const lang = resolveLang(app.prefs.uiLang);
+    i18n.lang = lang;
+    document.documentElement.lang = lang;
+    api.setLang(lang).catch(() => {});
+  });
 
   // clock of the reconnection countdowns; a long gap between two ticks means the computer slept
   let now = $state(Date.now());
@@ -569,7 +583,7 @@
           class:on={app.activeKey === HOME}
           role="tab"
           aria-selected={app.activeKey === HOME}
-          title="Accueil"
+          title={tr("Accueil")}
           data-tab="home"
           onclick={() => (app.activeKey = HOME)}
         >
@@ -591,11 +605,11 @@
           >
             <span class="dot {t.state}"></span>
             <Icon name={protocol(t.session.kind).icon} size={15} />
-            <span class="tname">{i + 1}. {t.title}{#if t.dirty}<span class="dirty" title="Modifications non enregistrées"> ●</span>{/if}</span>
+            <span class="tname">{i + 1}. {t.title}{#if t.dirty}<span class="dirty" title={tr("Modifications non enregistrées")}> ●</span>{/if}</span>
             <button
               class="x"
-              title="Fermer (Ctrl+Maj+W)"
-              aria-label="Fermer l'onglet"
+              title={tr("Fermer (Ctrl+Maj+W)")}
+              aria-label={tr("Fermer l'onglet")}
               onclick={(e) => {
                 e.stopPropagation();
                 app.closeTab(t);
@@ -603,7 +617,7 @@
             >
           </div>
         {/each}
-        <button class="tab plus" title="Nouveau terminal local (Ctrl+Maj+T)" aria-label="Nouveau terminal local" onclick={() => app.startLocalTerminal()}>
+        <button class="tab plus" title={tr("Nouveau terminal local (Ctrl+Maj+T)")} aria-label={tr("Nouveau terminal local")} onclick={() => app.startLocalTerminal()}>
           <Icon name="plus" size={14} />
         </button>
       </div>
@@ -612,9 +626,9 @@
         <div class="mebar" data-multiexec>
           <Icon name="multiexec" size={16} />
           <span>
-            <b>MultiExec</b> — ce que tu tapes est envoyé à {app.targets().length} terminal(aux). Décoche un terminal pour l'exclure.
+            <b>MultiExec</b> — {tr("ce que tu tapes est envoyé à {n} terminal(aux). Décoche un terminal pour l'exclure.", { n: app.targets().length })}
           </span>
-          <button onclick={() => app.toggleMultiExec()}>Quitter MultiExec</button>
+          <button onclick={() => app.toggleMultiExec()}>{tr("Quitter MultiExec")}</button>
         </div>
       {/if}
 
@@ -623,7 +637,7 @@
         {#if splitOn && app.activeKey !== HOME}
           {#each { length: Math.max(0, app.slots - app.panes.length) } as _, j (j)}
             <div class="termwrap pane empty" style={paneRect(app.panes.length + j)}>
-              <span>Sélectionne un onglet pour l'afficher ici</span>
+              <span>{tr("Sélectionne un onglet pour l'afficher ici")}</span>
             </div>
           {/each}
         {/if}
@@ -647,8 +661,8 @@
                 <Icon name={protocol(t.session.kind).icon} size={13} />
                 <span class="ptitle">{t.title}</span>
                 {#if app.multiExec}
-                  <label class="mechk" title="Recevoir la saisie MultiExec">
-                    <input type="checkbox" checked={app.meIncluded(t.key)} onchange={() => app.meToggle(t.key)} /> saisie
+                  <label class="mechk" title={tr("Recevoir la saisie MultiExec")}>
+                    <input type="checkbox" checked={app.meIncluded(t.key)} onchange={() => app.meToggle(t.key)} /> {tr("saisie")}
                   </label>
                 {/if}
               </div>
@@ -676,7 +690,7 @@
                 {#if t.connId && t.state === "open"}
                   <FilesView connId={t.connId} visible={shown} source={`${t.session.username ? t.session.username + "@" : ""}${t.session.host}`} />
                 {:else if t.state === "connecting"}
-                  <div class="viewmsg">{t.status || "Connexion…"}</div>
+                  <div class="viewmsg">{t.status || tr("Connexion…")}</div>
                 {/if}
               {:else if view === "vnc"}
                 <VncView tab={t} active={t.key === app.activeKey} />
@@ -684,7 +698,7 @@
                 {#if t.connId}
                   <RdpView tab={t} active={t.key === app.activeKey} />
                 {:else}
-                  <div class="viewmsg">{t.status || "Connexion au bureau à distance…"}</div>
+                  <div class="viewmsg">{t.status || tr("Connexion au bureau à distance…")}</div>
                 {/if}
               {:else if view === "external"}
                 <ExternalView tab={t} />
@@ -698,16 +712,16 @@
               {#if t.retry}
                 <div class="overlay retry" data-retry>
                   <div class="retrymsg">
-                    <b>{t.retry.at ? "Connexion perdue" : "Reconnexion…"}</b>
-                    <span>{t.retry.at ? `Nouvelle tentative dans ${Math.max(0, Math.ceil((t.retry.at - now) / 1000))} s (essai ${t.retry.attempt})` : `essai ${t.retry.attempt}`}{t.retry.reason ? ` · ${t.retry.reason}` : ""}</span>
+                    <b>{t.retry.at ? tr("Connexion perdue") : tr("Reconnexion…")}</b>
+                    <span>{t.retry.at ? tr("Nouvelle tentative dans {s} s (essai {n})", { s: Math.max(0, Math.ceil((t.retry.at - now) / 1000)), n: t.retry.attempt }) : tr("essai {n}", { n: t.retry.attempt })}{t.retry.reason ? ` · ${t.retry.reason}` : ""}</span>
                   </div>
-                  <button class="primary" disabled={!t.retry.at} onclick={() => app.retryNow(t)}><Icon name="refresh" size={14} /> Reconnecter maintenant</button>
-                  <button onclick={() => app.cancelRetry(t)} data-retry-cancel>Annuler</button>
+                  <button class="primary" disabled={!t.retry.at} onclick={() => app.retryNow(t)}><Icon name="refresh" size={14} /> {tr("Reconnecter maintenant")}</button>
+                  <button onclick={() => app.cancelRetry(t)} data-retry-cancel>{tr("Annuler")}</button>
                 </div>
               {:else if (t.state === "closed" || t.state === "error") && view !== "external" && view !== "browser" && view !== "editor" && view !== "diff"}
                 <div class="overlay">
-                  <button class="primary" onclick={() => app.reconnect(t)}><Icon name="refresh" size={14} /> Redémarrer la session</button>
-                  <button onclick={() => app.closeTab(t)}>Fermer l'onglet</button>
+                  <button class="primary" onclick={() => app.reconnect(t)}><Icon name="refresh" size={14} /> {tr("Redémarrer la session")}</button>
+                  <button onclick={() => app.closeTab(t)}>{tr("Fermer l'onglet")}</button>
                 </div>
               {/if}
             </div>
@@ -723,31 +737,31 @@
       <span class="cell grow">
         {#if app.active}
           <Icon name={protocol(app.active.session.kind).icon} size={13} />
-          {describe(app.active.session)} — {app.active.session.kind === "editor" || app.active.session.kind === "diff" ? (app.active.dirty ? "modifié" : "enregistré") : stateLabel[app.active.state]}
+          {describe(app.active.session)} — {app.active.session.kind === "editor" || app.active.session.kind === "diff" ? (app.active.dirty ? tr("modifié") : tr("enregistré")) : stateLabel[app.active.state]}
         {:else}
-          Accueil
+          {tr("Accueil")}
         {/if}
       </span>
       {#if app.recording}
-        <button class="cell link rec" title="Arrêter l'enregistrement de la macro" onclick={() => app.stopRecording()}>
-          ● Enregistrement macro ({app.recording.steps.length})
+        <button class="cell link rec" title={tr("Arrêter l'enregistrement de la macro")} onclick={() => app.stopRecording()}>
+          ● {tr("Enregistrement macro ({n})", { n: app.recording.steps.length })}
         </button>
       {/if}
       {#if app.multiExec}<span class="cell"><Icon name="multiexec" size={13} /> MultiExec</span>{/if}
-      <span class="cell">{app.tabs.length} onglet(s) · {app.store.sessions.length} session(s) enregistrée(s)</span>
+      <span class="cell">{tr("{t} onglet(s) · {s} session(s) enregistrée(s)", { t: app.tabs.length, s: app.store.sessions.length })}</span>
       {#if app.tunnels.some((t) => t.running)}
-        <button class="cell link" title="Gestionnaire de tunnels" onclick={openTunnels}>
-          <Icon name="tunnel" size={13} /> {app.tunnels.filter((t) => t.running).length} tunnel(s) actif(s)
+        <button class="cell link" title={tr("Gestionnaire de tunnels")} onclick={openTunnels}>
+          <Icon name="tunnel" size={13} /> {tr("{n} tunnel(s) actif(s)", { n: app.tunnels.filter((t) => t.running).length })}
         </button>
       {/if}
       {#if app.servers.some((s) => s.running)}
-        <button class="cell link" title="Serveurs intégrés" onclick={() => app.openServers(app.servers.find((s) => s.running)?.config.kind)} data-status-servers>
+        <button class="cell link" title={tr("Serveurs intégrés")} onclick={() => app.openServers(app.servers.find((s) => s.running)?.config.kind)} data-status-servers>
           <Icon name="servers" size={13} />
           {app.servers.filter((s) => s.running).map((s) => s.config.kind.toUpperCase() + " :" + s.port).join(" · ")}
         </button>
       {/if}
       <button class="cell link" title={xInfo()} onclick={() => app.toggleX()}>
-        <Icon name={app.xserver?.running ? "xserver" : "xserver_off"} size={13} /> X {app.xserver?.running ? "actif" : "arrêté"}
+        <Icon name={app.xserver?.running ? "xserver" : "xserver_off"} size={13} /> X {app.xserver?.running ? tr("actif") : tr("arrêté")}
       </button>
     </footer>
   {/if}
@@ -790,34 +804,32 @@
 
 {#if app.hostKeys.length}
   {@const hk = app.hostKeys[0]}
-  <Modal title={hk.status === "changed" ? "⚠ La clé du serveur a CHANGÉ" : "Serveur inconnu"} onclose={() => app.answerHostKey(false)} width="560px">
+  <Modal title={hk.status === "changed" ? tr("⚠ La clé du serveur a CHANGÉ") : tr("Serveur inconnu")} onclose={() => app.answerHostKey(false)} width="560px">
     <div class="msg">
       <Icon name={hk.status === "changed" ? "warning" : "info"} size={32} />
       <div>
         {#if hk.status === "changed"}
           <p class="danger">
-            La clé d'identification de <b>{hk.host}:{hk.port}</b> ne correspond pas à celle enregistrée. Cela peut
-            indiquer une attaque (interception) — ou une réinstallation du serveur. N'accepte que si tu sais pourquoi la clé
-            a changé.
+            {tr("La clé d'identification de")} <b>{hk.host}:{hk.port}</b> {tr("ne correspond pas à celle enregistrée. Cela peut indiquer une attaque (interception) — ou une réinstallation du serveur. N'accepte que si tu sais pourquoi la clé a changé.")}
           </p>
         {:else}
-          <p>Première connexion à <b>{hk.host}:{hk.port}</b>. Vérifie que l'empreinte correspond à celle du serveur :</p>
+          <p>{tr("Première connexion à")} <b>{hk.host}:{hk.port}</b>. {tr("Vérifie que l'empreinte correspond à celle du serveur :")}</p>
         {/if}
         <p class="fp"><span class="muted">{hk.algorithm}</span><br />{hk.fingerprint}</p>
       </div>
     </div>
     {#snippet actions()}
       <button class={hk.status === "changed" ? "danger-btn" : "primary"} onclick={() => app.answerHostKey(true)}>
-        {hk.status === "changed" ? "Accepter la nouvelle clé" : "Faire confiance"}
+        {hk.status === "changed" ? tr("Accepter la nouvelle clé") : tr("Faire confiance")}
       </button>
-      <button onclick={() => app.answerHostKey(false)}>Refuser</button>
+      <button onclick={() => app.answerHostKey(false)}>{tr("Refuser")}</button>
     {/snippet}
   </Modal>
 {/if}
 
 {#if app.authAsks.length && !app.hostKeys.length}
   {@const aa = app.authAsks[0]}
-  <Modal title={aa.name || "Vérification en deux étapes"} onclose={() => app.answerAuth(false)} width="460px">
+  <Modal title={aa.name || tr("Vérification en deux étapes")} onclose={() => app.answerAuth(false)} width="460px">
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <form
       class="auth"
@@ -838,7 +850,7 @@
       {#if aa.instructions}<p class="instr">{aa.instructions}</p>{/if}
       {#each aa.prompts as pr, i (i)}
         <label>
-          <span>{pr.text || "Réponse"}</span>
+          <span>{pr.text || tr("Réponse")}</span>
           {#if i === 0}
             <input class="full" type={pr.echo ? "text" : "password"} autocomplete="one-time-code" spellcheck="false" bind:value={aa.answers[i]} use:grabFocus />
           {:else}
@@ -848,8 +860,8 @@
       {/each}
     </form>
     {#snippet actions()}
-      <button class="primary dlg" onclick={() => app.answerAuth(true)}>Valider</button>
-      <button class="dlg" onclick={() => app.answerAuth(false)}>Annuler</button>
+      <button class="primary dlg" onclick={() => app.answerAuth(true)}>{tr("Valider")}</button>
+      <button class="dlg" onclick={() => app.answerAuth(false)}>{tr("Annuler")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -869,23 +881,23 @@
     </form>
     {#snippet actions()}
       <button class="primary dlg" onclick={() => app.closeAsk(true)}>OK</button>
-      <button class="dlg" onclick={() => app.closeAsk(false)}>Annuler</button>
+      <button class="dlg" onclick={() => app.closeAsk(false)}>{tr("Annuler")}</button>
     {/snippet}
   </Modal>
 {/if}
 
 {#if app.confirmAsk}
-  <Modal title="Confirmation" onclose={() => app.closeConfirm(false)}>
+  <Modal title={tr("Confirmation")} onclose={() => app.closeConfirm(false)}>
     <div class="msg"><Icon name="warning" size={32} /><p>{app.confirmAsk.message}</p></div>
     {#snippet actions()}
-      <button class="danger-btn dlg" onclick={() => app.closeConfirm(true)}>Oui</button>
-      <button class="dlg" onclick={() => app.closeConfirm(false)}>Non</button>
+      <button class="danger-btn dlg" onclick={() => app.closeConfirm(true)}>{tr("Oui")}</button>
+      <button class="dlg" onclick={() => app.closeConfirm(false)}>{tr("Non")}</button>
     {/snippet}
   </Modal>
 {/if}
 
 {#if app.alertText}
-  <Modal title="Erreur" onclose={() => (app.alertText = "")}>
+  <Modal title={tr("Erreur")} onclose={() => (app.alertText = "")}>
     <div class="msg"><Icon name="warning" size={32} /><p>{app.alertText}</p></div>
     {#snippet actions()}
       <button class="primary dlg" onclick={() => (app.alertText = "")}>OK</button>
@@ -894,7 +906,7 @@
 {/if}
 
 {#if app.infoText}
-  <Modal title="Information" onclose={() => (app.infoText = "")}>
+  <Modal title={tr("Information")} onclose={() => (app.infoText = "")}>
     <div class="msg"><Icon name="info" size={32} /><p>{app.infoText}</p></div>
     {#snippet actions()}
       <button class="primary dlg" onclick={() => (app.infoText = "")}>OK</button>
@@ -903,27 +915,27 @@
 {/if}
 
 {#if about}
-  <Modal title="À propos d'Orbiterm" onclose={() => (about = false)} width="440px">
+  <Modal title={tr("À propos d'Orbiterm")} onclose={() => (about = false)} width="440px">
     <div class="msg">
       <Logo size={56} />
       <div>
         <p><b>Orbiterm {VERSION}</b></p>
-        <p>Terminal multi-protocoles pour Windows et Linux : SSH, SFTP, Telnet, Rlogin, port série, Mosh, shells locaux et WSL.</p>
+        <p>{tr("Terminal multi-protocoles pour Windows et Linux : SSH, SFTP, Telnet, Rlogin, port série, Mosh, shells locaux et WSL.")}</p>
         <p class="muted">Tauri 2 · Rust · Svelte · xterm.js</p>
         <p class="upd" data-update>
           {#if upd.state === "checking"}
-            Recherche de mises à jour…
+            {tr("Recherche de mises à jour…")}
           {:else if upd.state === "error"}
-            <span class="error">Vérification impossible : {upd.msg}</span>
-            <button class="link" onclick={runUpdateCheck} data-update-again>Réessayer</button>
+            <span class="error">{tr("Vérification impossible : {msg}", { msg: upd.msg ?? "" })}</span>
+            <button class="link" onclick={runUpdateCheck} data-update-again>{tr("Réessayer")}</button>
           {:else if upd.state === "done" && upd.info?.newer}
-            <b>Version {upd.info.latest} disponible.</b>
-            <button class="link" onclick={() => ((about = false), (offer = upd.info!))} data-update-open>Mettre à jour…</button>
+            <b>{tr("Version {v} disponible.", { v: upd.info.latest })}</b>
+            <button class="link" onclick={() => ((about = false), (offer = upd.info!))} data-update-open>{tr("Mettre à jour…")}</button>
           {:else if upd.state === "done"}
-            Orbiterm est à jour.
-            <button class="link" onclick={runUpdateCheck} data-update-again>Rechercher à nouveau</button>
+            {tr("Orbiterm est à jour.")}
+            <button class="link" onclick={runUpdateCheck} data-update-again>{tr("Rechercher à nouveau")}</button>
           {:else}
-            <button class="link" onclick={runUpdateCheck}>Rechercher les mises à jour</button>
+            <button class="link" onclick={runUpdateCheck}>{tr("Rechercher les mises à jour")}</button>
           {/if}
         </p>
       </div>

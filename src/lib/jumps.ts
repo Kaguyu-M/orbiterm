@@ -1,3 +1,4 @@
+import { tr } from "./i18n.svelte";
 // Chain of SSH jump hosts of a session (extra jump_host), written like OpenSSH's ProxyJump:
 // "[user@]host[:port]" separated by commas, crossed in that order. Mirror of
 // src-tauri/src/jumpchain.rs, used to name the hop a password is asked for.
@@ -53,7 +54,7 @@ export function hopLabel(h: Hop): string {
 export function jumpError(s: Session): string {
   const spec = (s.extra?.jump_host ?? "").trim();
   if (!spec || spec.toLowerCase() === "none") return "";
-  if (jumpHops(s).length === 0) return "Rebonds invalides : « hôte », « compte@hôte:port », séparés par des virgules.";
-  if (jumpHops(s).length > 8) return "8 rebonds au plus.";
+  if (jumpHops(s).length === 0) return tr("Rebonds invalides : « hôte », « compte@hôte:port », séparés par des virgules.");
+  if (jumpHops(s).length > 8) return tr("8 rebonds au plus.");
   return "";
 }

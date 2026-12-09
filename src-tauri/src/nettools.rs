@@ -23,7 +23,7 @@ pub async fn parse_targets(spec: &str) -> AppResult<Vec<(String, IpAddr)>> {
             let ip: Ipv4Addr = net.parse().map_err(|_| bad(item))?;
             let bits: u32 = bits.parse().map_err(|_| bad(item))?;
             if !(16..=32).contains(&bits) {
-                return Err(AppError::Config(format!("{item} : masque /16 à /32 seulement")));
+                return Err(AppError::Config(tr!("{item} : masque /16 à /32 seulement", "{item}: mask /16 to /32 only")));
             }
             let mask = if bits == 32 { u32::MAX } else { !(u32::MAX >> bits) };
             let base = u32::from(ip) & mask;
@@ -51,7 +51,7 @@ pub async fn parse_targets(spec: &str) -> AppResult<Vec<(String, IpAddr)>> {
                 return Err(bad(item));
             }
             if (e - s) as usize >= MAX_HOSTS {
-                return Err(AppError::Config(format!("{item} : plage trop grande")));
+                return Err(AppError::Config(tr!("{item} : plage trop grande", "{item}: range too large")));
             }
             for v in s..=e {
                 let a = IpAddr::V4(Ipv4Addr::from(v));
@@ -62,11 +62,11 @@ pub async fn parse_targets(spec: &str) -> AppResult<Vec<(String, IpAddr)>> {
         } else {
             let addrs = tokio::net::lookup_host((item, 0))
                 .await
-                .map_err(|_| AppError::Config(format!("nom inconnu : {item}")))?;
+                .map_err(|_| AppError::Config(tr!("nom inconnu : {item}", "unknown name: {item}")))?;
             let ip = addrs
                 .map(|a| a.ip())
                 .min_by_key(|ip| ip.is_ipv6())
-                .ok_or_else(|| AppError::Config(format!("nom inconnu : {item}")))?;
+                .ok_or_else(|| AppError::Config(tr!("nom inconnu : {item}", "unknown name: {item}")))?;
             out.push((item.to_string(), ip));
         }
         if out.len() > MAX_HOSTS {
@@ -74,13 +74,13 @@ pub async fn parse_targets(spec: &str) -> AppResult<Vec<(String, IpAddr)>> {
         }
     }
     if out.is_empty() {
-        return Err(AppError::Config("aucune adresse à analyser".into()));
+        return Err(AppError::Config(tr!("aucune adresse à analyser", "no address to scan")));
     }
     Ok(out)
 }
 
 fn bad(item: &str) -> AppError {
-    AppError::Config(format!("adresse ou plage invalide : {item}"))
+    AppError::Config(tr!("adresse ou plage invalide : {item}", "invalid address or range: {item}"))
 }
 
 pub const COMMON_PORTS: &[u16] = &[
@@ -114,13 +114,13 @@ pub fn parse_ports(spec: &str) -> AppResult<Vec<u16>> {
     out.sort_unstable();
     out.dedup();
     if out.is_empty() {
-        return Err(AppError::Config("aucun port à analyser".into()));
+        return Err(AppError::Config(tr!("aucun port à analyser", "no port to scan")));
     }
     Ok(out)
 }
 
 fn badp(item: &str) -> AppError {
-    AppError::Config(format!("port ou plage invalide : {item}"))
+    AppError::Config(tr!("port ou plage invalide : {item}", "invalid port or range: {item}"))
 }
 
 pub fn service_name(port: u16) -> &'static str {
@@ -203,7 +203,7 @@ pub async fn scan_start(id: String, targets: &str, ports: &str, timeout_ms: u64,
     let ports = parse_ports(ports)?;
     let total = hosts.len() * ports.len();
     if total > MAX_PROBES {
-        return Err(AppError::Config(format!("{total} tests demandés : réduis la plage (maximum {MAX_PROBES})")));
+        return Err(AppError::Config(tr!("{total} tests demandés : réduis la plage (maximum {MAX_PROBES})", "{total} tests asked: narrow the range (at most {MAX_PROBES})")));
     }
     scan_cancel(&id);
     let state = Arc::new(Mutex::new(ScanState { total, hosts: hosts.len(), ..Default::default() }));
@@ -253,7 +253,7 @@ pub fn parse_mac(mac: &str) -> AppResult<[u8; 6]> {
     let hex: String = mac.chars().filter(|c| c.is_ascii_hexdigit()).collect();
     let sep_ok = mac.chars().all(|c| c.is_ascii_hexdigit() || ":-. ".contains(c));
     if hex.len() != 12 || !sep_ok {
-        return Err(AppError::Config(format!("adresse MAC invalide : {mac}")));
+        return Err(AppError::Config(tr!("adresse MAC invalide : {mac}", "invalid MAC address: {mac}")));
     }
     let mut out = [0u8; 6];
     for (i, b) in out.iter_mut().enumerate() {
@@ -274,7 +274,7 @@ pub fn magic_packet(mac: [u8; 6]) -> Vec<u8> {
 pub async fn wol_send(mac: &str, broadcast: &str, port: u16) -> AppResult<()> {
     let mac = parse_mac(mac)?;
     let target = if broadcast.trim().is_empty() { "255.255.255.255" } else { broadcast.trim() };
-    let ip: IpAddr = target.parse().map_err(|_| AppError::Config(format!("adresse de diffusion invalide : {target}")))?;
+    let ip: IpAddr = target.parse().map_err(|_| AppError::Config(tr!("adresse de diffusion invalide : {target}", "invalid broadcast address: {target}")))?;
     let sock = tokio::net::UdpSocket::bind("0.0.0.0:0").await?;
     sock.set_broadcast(true)?;
     let pkt = magic_packet(mac);
@@ -353,8 +353,8 @@ fn open_ports_sync() -> AppResult<Vec<SocketInfo>> {
             local_port,
             remote: if f[5].starts_with('*') || f[5].ends_with(":*") { String::new() } else { f[5].into() },
             state: match f[1] {
-                "LISTEN" | "UNCONN" => "ÉCOUTE".into(),
-                "ESTAB" => "ÉTABLIE".into(),
+                "LISTEN" | "UNCONN" => tr!("ÉCOUTE", "LISTEN"),
+                "ESTAB" => tr!("ÉTABLIE", "ESTABLISHED"),
                 s => s.into(),
             },
             pid,
@@ -382,9 +382,9 @@ pub fn parse_netstat(text: &str, names: &HashMap<u32, String>) -> Vec<SocketInfo
             local_port: lp,
             remote: if remote.starts_with('*') || remote.ends_with(":0") { String::new() } else { remote.into() },
             state: match state {
-                "LISTENING" => "ÉCOUTE".into(),
-                "ESTABLISHED" => "ÉTABLIE".into(),
-                "" => "ÉCOUTE".into(),
+                "LISTENING" => tr!("ÉCOUTE", "LISTEN"),
+                "ESTABLISHED" => tr!("ÉTABLIE", "ESTABLISHED"),
+                "" => tr!("ÉCOUTE", "LISTEN"),
                 s => s.into(),
             },
             pid,

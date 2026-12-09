@@ -4,6 +4,7 @@
 import Zmodem from "zmodem.js/src/zmodem_browser.js";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
+import { tr } from "./i18n.svelte";
 
 const CHUNK = 64 * 1024;
 
@@ -61,7 +62,7 @@ export class ZmodemBridge {
         const b = bytesToB64(new Uint8Array(o));
         this.queue = this.queue.then(() => api.termWriteBytes(this.host.connId(), b)).catch(() => {});
       },
-      on_retract: () => this.info("transfert annulé par le serveur"),
+      on_retract: () => this.info(tr("transfert annulé par le serveur")),
       on_detect: (d: any) => this.run(d.confirm()),
     });
   }
@@ -77,7 +78,7 @@ export class ZmodemBridge {
       // lrzsz's sz may end without the final "OO": the files are complete, the bytes
       // are ordinary terminal output again
       const after = /after ZFIN/.test(message(e));
-      if (!after) this.info(`erreur : ${message(e)}`);
+      if (!after) this.info(tr("erreur : {msg}", { msg: message(e) }));
       this.reset();
       this.host.write(bytes);
     }
@@ -97,7 +98,7 @@ export class ZmodemBridge {
       /* already over */
     }
     this.reset();
-    this.info("transfert interrompu");
+    this.info(tr("transfert interrompu"));
   }
 
   private info(msg: string) {
@@ -115,7 +116,7 @@ export class ZmodemBridge {
       if (z.type === "send") await this.upload(z);
       else await this.download(z);
     } catch (e) {
-      this.info(`erreur : ${message(e)}`);
+      this.info(tr("erreur : {msg}", { msg: message(e) }));
       try {
         z.abort();
       } catch {
@@ -128,10 +129,10 @@ export class ZmodemBridge {
 
   /** The server runs `rz`: send local files. */
   private async upload(z: any) {
-    const picked = testPick()?.files ?? (await open({ multiple: true, title: "Fichiers à envoyer au serveur (ZMODEM)" }));
+    const picked = testPick()?.files ?? (await open({ multiple: true, title: tr("Fichiers à envoyer au serveur (ZMODEM)") }));
     const paths = picked ? (Array.isArray(picked) ? picked : [picked]) : [];
     if (!paths.length) {
-      this.info("aucun fichier choisi");
+      this.info(tr("aucun fichier choisi"));
       await z.close();
       return;
     }
@@ -139,7 +140,7 @@ export class ZmodemBridge {
     let remaining = infos.reduce((n, i) => n + i.size, 0);
     for (let k = 0; k < paths.length; k++) {
       const p = paths[k];
-      const name = p.split(/[\\/]/).pop() ?? "fichier";
+      const name = p.split(/[\\/]/).pop() ?? tr("fichier");
       const xfer = await z.send_offer({
         name,
         size: infos[k].size,
@@ -149,7 +150,7 @@ export class ZmodemBridge {
       });
       remaining -= infos[k].size;
       if (!xfer) {
-        this.info(`${name} : refusé par le serveur (déjà présent ?)`);
+        this.info(tr("{name} : refusé par le serveur (déjà présent ?)", { name }));
         continue;
       }
       let off = xfer.get_offset?.() ?? 0;
@@ -162,7 +163,7 @@ export class ZmodemBridge {
         this.progress(name, off, infos[k].size);
       }
       await xfer.end();
-      this.info(`${name} envoyé (${size(infos[k].size)})`);
+      this.info(tr("{name} envoyé ({size})", { name, size: size(infos[k].size) }));
     }
     await z.close();
   }
@@ -175,14 +176,14 @@ export class ZmodemBridge {
     const done = new Promise<void>((res) => z.on("session_end", () => res()));
     z.on("offer", async (offer: any) => {
       const d = offer.get_details();
-      const name = String(d.name).split(/[\\/]/).pop() || "fichier";
+      const name = String(d.name).split(/[\\/]/).pop() || tr("fichier");
       if (dir === undefined) {
-        const r = testPick()?.dir ?? (await open({ directory: true, title: "Dossier où enregistrer les fichiers reçus (ZMODEM)" }));
+        const r = testPick()?.dir ?? (await open({ directory: true, title: tr("Dossier où enregistrer les fichiers reçus (ZMODEM)") }));
         dir = typeof r === "string" ? r : null;
       }
       if (!dir) {
         offer.skip();
-        this.info(`${name} : ignoré (aucun dossier choisi)`);
+        this.info(tr("{name} : ignoré (aucun dossier choisi)", { name }));
         return;
       }
       const total = Number(d.size) || 0;
@@ -212,7 +213,7 @@ export class ZmodemBridge {
           },
         });
         flush(false);
-        writes = writes.then(() => this.info(`reçu : ${path} (${size(got)})`));
+        writes = writes.then(() => this.info(tr("reçu : {path} ({size})", { path, size: size(got) })));
       } catch (e) {
         this.info(`${name} : ${message(e)}`);
       }
@@ -223,7 +224,7 @@ export class ZmodemBridge {
       .then(() => writes)
       .then(
         () => {},
-        (e) => this.info(`écriture impossible : ${message(e)}`),
+        (e) => this.info(tr("écriture impossible : {msg}", { msg: message(e) })),
       );
   }
 }

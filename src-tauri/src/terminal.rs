@@ -69,7 +69,7 @@ impl Conn {
     pub fn ssh(&self) -> AppResult<Arc<SshConnection>> {
         match self {
             Conn::Ssh(c) => Ok(c.clone()),
-            _ => Err(AppError::Unsupported("disponible uniquement sur les sessions SSH".into())),
+            _ => Err(AppError::Unsupported(tr!("disponible uniquement sur les sessions SSH", "only available on SSH sessions"))),
         }
     }
 }

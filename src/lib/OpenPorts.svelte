@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import { onMount } from "svelte";
   import Modal from "./Modal.svelte";
   import Icon from "./Icon.svelte";
@@ -30,7 +31,7 @@
     const f = filter.trim().toLowerCase();
     const list = rows.filter(
       (r) =>
-        (!listenOnly || r.state === "ÉCOUTE") &&
+        (!listenOnly || r.state === "ÉCOUTE" || r.state === "LISTEN") &&
         (!f || `${r.proto} ${r.local}:${r.local_port} ${r.remote} ${r.state} ${r.pid} ${r.process}`.toLowerCase().includes(f)),
     );
     const k = sortKey;
@@ -49,22 +50,22 @@
     }
   }
   const COLS: Array<[keyof SocketInfo, string]> = [
-    ["proto", "Protocole"],
-    ["local", "Adresse locale"],
-    ["local_port", "Port"],
-    ["remote", "Adresse distante"],
-    ["state", "État"],
+    ["proto", tr("Protocole")],
+    ["local", tr("Adresse locale")],
+    ["local_port", tr("Port")],
+    ["remote", tr("Adresse distante")],
+    ["state", tr("État")],
     ["pid", "PID"],
-    ["process", "Programme"],
+    ["process", tr("Programme")],
   ];
 </script>
 
-<Modal title="Ports ouverts et connexions de ce poste" onclose={() => (app.netTool = null)} width="860px">
+<Modal title={tr("Ports ouverts et connexions de ce poste")} onclose={() => (app.netTool = null)} width="860px">
   <div class="bar">
-    <button onclick={refresh} disabled={loading}><Icon name="refresh" size={16} /> Actualiser</button>
-    <label class="chk"><input type="checkbox" bind:checked={listenOnly} /> Ports en écoute uniquement</label>
+    <button onclick={refresh} disabled={loading}><Icon name="refresh" size={16} /> {tr("Actualiser")}</button>
+    <label class="chk"><input type="checkbox" bind:checked={listenOnly} /> {tr("Ports en écoute uniquement")}</label>
     <span class="grow"></span>
-    <input class="filter" bind:value={filter} placeholder="Filtrer (port, programme…)" aria-label="Filtrer" />
+    <input class="filter" bind:value={filter} placeholder={tr("Filtrer (port, programme…)")} aria-label={tr("Filtrer")} />
   </div>
   {#if error}<p class="error">{error}</p>{/if}
   <div class="tbl" data-open-ports>
@@ -88,7 +89,7 @@
             <td>{r.process}</td>
           </tr>
         {:else}
-          <tr><td colspan="7" class="empty">{loading ? "Lecture…" : "Rien à afficher."}</td></tr>
+          <tr><td colspan="7" class="empty">{loading ? tr("Lecture…") : tr("Rien à afficher.")}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -96,7 +97,7 @@
   <p class="muted">{shown.length} ligne(s) affichée(s) sur {rows.length}.</p>
 
   {#snippet actions()}
-    <button class="primary dlg" onclick={() => (app.netTool = null)}>Fermer</button>
+    <button class="primary dlg" onclick={() => (app.netTool = null)}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

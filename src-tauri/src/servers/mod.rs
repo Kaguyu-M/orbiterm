@@ -334,15 +334,15 @@ impl ServerManager {
         }
         let root = cfg.root_dir();
         std::fs::create_dir_all(&root)
-            .map_err(|e| AppError::Config(format!("dossier partagé {} : {e}", root.display())))?;
+            .map_err(|e| AppError::Config(tr!("dossier partagé {} : {e}", "shared folder {}: {e}", root.display())))?;
         if kind == ServerKind::Ssh && password.is_empty() && cfg.authorized_keys().is_empty() {
-            return Err(AppError::Config("définis d'abord le mot de passe du serveur SSH ou une clé publique autorisée".into()));
+            return Err(AppError::Config(tr!("définis d'abord le mot de passe du serveur SSH ou une clé publique autorisée", "first set the SSH server password or an authorised public key")));
         }
         if matches!(kind, ServerKind::Telnet | ServerKind::Vnc) && password.is_empty() {
-            return Err(AppError::Config(format!("définis d'abord le mot de passe du serveur {}", kind.label())));
+            return Err(AppError::Config(tr!("définis d'abord le mot de passe du serveur {}", "first set the password of the {} server", kind.label())));
         }
         if matches!(kind, ServerKind::Ftp) && password.is_empty() && !cfg.anonymous {
-            return Err(AppError::Config("définis un mot de passe FTP ou autorise l'accès anonyme".into()));
+            return Err(AppError::Config(tr!("définis un mot de passe FTP ou autorise l'accès anonyme", "set an FTP password or allow anonymous access")));
         }
         let log = self.logger(kind);
         let addr = SocketAddr::new(cfg.bind_ip(), cfg.port);
@@ -358,7 +358,7 @@ impl ServerManager {
             ServerKind::Vnc => vncd::start(addr, ctx, stop_rx).await,
         }
         .map_err(|e| bind_error(kind, addr, e))?;
-        log.log(format!("Serveur {} démarré sur le port {port}", kind.label()));
+        log.log(tr!("Serveur {} démarré sur le port {port}", "{} server started on port {port}", kind.label()));
         let started = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         running.insert(kind, Running { stop: Some(stop_tx), task, port, started });
         Ok(port)
@@ -374,7 +374,7 @@ impl ServerManager {
             if tokio::time::timeout(std::time::Duration::from_millis(1500), &mut r.task).await.is_err() {
                 r.task.abort();
             }
-            self.logger(kind).log(format!("Serveur {} arrêté", kind.label()));
+            self.logger(kind).log(tr!("Serveur {} arrêté", "{} server stopped", kind.label()));
         }
     }
 
@@ -393,7 +393,7 @@ impl ServerManager {
     pub async fn autostart(&self) {
         for c in load(&self.dir).into_iter().filter(|c| c.autostart) {
             if let Err(e) = self.start(c.kind).await {
-                self.logger(c.kind).log(format!("Démarrage automatique impossible : {e}"));
+                self.logger(c.kind).log(tr!("Démarrage automatique impossible : {e}", "Automatic start failed: {e}"));
             }
         }
     }
@@ -401,16 +401,18 @@ impl ServerManager {
 
 fn bind_error(kind: ServerKind, addr: SocketAddr, e: std::io::Error) -> AppError {
     match e.kind() {
-        std::io::ErrorKind::AddrInUse => AppError::Conn(format!(
+        std::io::ErrorKind::AddrInUse => AppError::Conn(tr!(
             "le port {} est déjà utilisé par un autre programme (choisis un autre port pour le serveur {})",
+            "port {} is already used by another program (choose another port for the {} server)",
             addr.port(),
             kind.label()
         )),
-        std::io::ErrorKind::PermissionDenied => AppError::Conn(format!(
+        std::io::ErrorKind::PermissionDenied => AppError::Conn(tr!(
             "accès refusé au port {} (les ports inférieurs à 1024 demandent des droits administrateur sous Linux)",
+            "access refused to port {} (ports below 1024 need administrator rights on Linux)",
             addr.port()
         )),
-        _ => AppError::Conn(format!("serveur {} : {e}", kind.label())),
+        _ => AppError::Conn(tr!("serveur {} : {e}", "{} server: {e}", kind.label())),
     }
 }
 

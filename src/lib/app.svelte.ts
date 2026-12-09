@@ -1,5 +1,6 @@
 // Global application state shared by every component (Svelte 5 runes).
 import type { CustomTheme } from "./termthemes";
+import { i18n, resolveLang, tr, type LangPref } from "./i18n.svelte";
 import {
   api,
   asApiError,
@@ -73,14 +74,14 @@ type ConfirmAsk = { message: string; resolve: (v: boolean) => void };
 export const HOME = "home";
 /** Interface themes: "system" follows the OS between light and dark. */
 export const UI_THEMES = [
-  { id: "system", label: "Suivre le système", dark: null },
-  { id: "light", label: "Clair (crème)", dark: false },
-  { id: "dark", label: "Sombre (brun)", dark: true },
-  { id: "cyber", label: "Cyberpunk néon", dark: true },
-  { id: "graphite", label: "Gris sombre (classique)", dark: true },
-  { id: "graphite-light", label: "Gris clair (classique)", dark: false },
-  { id: "ascii", label: "ASCII (texte, noir et gris)", dark: true },
-  { id: "sorciere", label: "Sorcière verte (inspiré de C.C.)", dark: true },
+  { id: "system", get label() { return tr("Suivre le système"); }, dark: null },
+  { id: "light", get label() { return tr("Clair (crème)"); }, dark: false },
+  { id: "dark", get label() { return tr("Sombre (brun)"); }, dark: true },
+  { id: "cyber", get label() { return tr("Cyberpunk néon"); }, dark: true },
+  { id: "graphite", get label() { return tr("Gris sombre (classique)"); }, dark: true },
+  { id: "graphite-light", get label() { return tr("Gris clair (classique)"); }, dark: false },
+  { id: "ascii", get label() { return tr("ASCII (texte, noir et gris)"); }, dark: true },
+  { id: "sorciere", get label() { return tr("Sorcière verte (inspiré de C.C.)"); }, dark: true },
 ] as const;
 export type UiTheme = (typeof UI_THEMES)[number]["id"];
 
@@ -160,6 +161,8 @@ export interface Prefs {
   xAutoStart: boolean;
   // apparence de l'interface
   uiTheme: UiTheme;
+  /** interface language: "auto" follows the system */
+  uiLang: LangPref;
   /** look for a new version at start-up */
   updateCheck: boolean;
   /** version the user chose not to be told about again */
@@ -223,16 +226,17 @@ export const DEFAULT_PREFS: Prefs = {
   termBar: true,
   xAutoStart: true,
   uiTheme: "system",
+  uiLang: "auto",
 };
 
 /** Screen layouts of the terminal area (Split button). */
 export type SplitMode = "single" | "v2" | "h2" | "grid4" | "all";
 export const SPLIT_LABELS: Record<SplitMode, string> = {
-  single: "Un seul terminal",
-  v2: "Deux terminaux côte à côte",
-  h2: "Deux terminaux l'un sur l'autre",
-  grid4: "Quatre terminaux (grille 2×2)",
-  all: "Tous les terminaux en mosaïque",
+  get single() { return tr("Un seul terminal"); },
+  get v2() { return tr("Deux terminaux côte à côte"); },
+  get h2() { return tr("Deux terminaux l'un sur l'autre"); },
+  get grid4() { return tr("Quatre terminaux (grille 2×2)"); },
+  get all() { return tr("Tous les terminaux en mosaïque"); },
 };
 const SPLIT_SLOTS: Record<SplitMode, number> = { single: 1, v2: 2, h2: 2, grid4: 4, all: 0 };
 
@@ -338,6 +342,8 @@ class App {
   );
 
   constructor() {
+    // language known before the first component is drawn (the main page then follows the setting)
+    i18n.lang = resolveLang(this.prefs.uiLang);
     try {
       this.recent = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
     } catch {
@@ -392,14 +398,14 @@ class App {
     const day = new Date().toISOString().slice(0, 10);
     try {
       const path = await save({
-        title: "Exporter la configuration",
+        title: tr("Exporter la configuration"),
         defaultPath: `orbiterm-config-${day}.json`,
-        filters: [{ name: "Configuration Orbiterm", extensions: ["json"] }],
+        filters: [{ name: tr("Configuration Orbiterm"), extensions: ["json"] }],
       });
       if (!path) return;
       await api.configExport(path, $state.snapshot(this.prefs));
       const n = this.store.sessions.length;
-      this.info(`Configuration exportée (${n} session${n > 1 ? "s" : ""}, sans les mots de passe) :\n${path}`);
+      this.info(tr("Configuration exportée ({n} session(s), sans les mots de passe) :", { n }) + `\n${path}`);
     } catch (e) {
       this.alert(asApiError(e).message);
     }
@@ -417,14 +423,14 @@ class App {
         const { save } = await import("@tauri-apps/plugin-dialog");
         const safe = name.replace(/[\\/:*?"<>|]+/g, "_").trim() || "sessions";
         path = await save({
-          title: "Exporter des sessions",
+          title: tr("Exporter des sessions"),
           defaultPath: `orbiterm-${safe}.json`,
-          filters: [{ name: "Sessions Orbiterm", extensions: ["json"] }],
+          filters: [{ name: tr("Sessions Orbiterm"), extensions: ["json"] }],
         });
       }
       if (!path) return;
       const n = await api.sessionsExport(path, what.sessions ?? [], what.folder ?? null);
-      this.info(`${n} session${n > 1 ? "s exportées" : " exportée"} (sans les mots de passe) :\n${path}`);
+      this.info(tr("{n} session(s) exportée(s) (sans les mots de passe) :", { n }) + `\n${path}`);
     } catch (e) {
       this.alert(asApiError(e).message);
     }
@@ -436,15 +442,15 @@ class App {
     let path: string | string[] | null | undefined = pick;
     if (!path) {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      path = await open({ title: "Importer des sessions", multiple: false, directory: false, filters: [{ name: "Sessions Orbiterm", extensions: ["json"] }] });
+      path = await open({ title: tr("Importer des sessions"), multiple: false, directory: false, filters: [{ name: tr("Sessions Orbiterm"), extensions: ["json"] }] });
     }
     if (!path || Array.isArray(path)) return;
     try {
       const st = await api.sessionsImport(path, folder);
       await this.reload();
-      let msg = `Ajouté : ${st.sessions} session(s), ${st.folders} dossier(s).`;
-      if (st.skipped) msg += `\n${st.skipped} élément(s) déjà présent(s), non dupliqué(s).`;
-      if (st.sessions) msg += "\nLes mots de passe seront demandés à la première connexion.";
+      let msg = tr("Ajouté : {s} session(s), {f} dossier(s).", { s: st.sessions, f: st.folders });
+      if (st.skipped) msg += "\n" + tr("{n} élément(s) déjà présent(s), non dupliqué(s).", { n: st.skipped });
+      if (st.sessions) msg += "\n" + tr("Les mots de passe seront demandés à la première connexion.");
       this.info(msg);
     } catch (e) {
       this.alert(asApiError(e).message);
@@ -454,22 +460,22 @@ class App {
   /** Adds the content of an exported configuration (nothing is replaced or deleted). */
   async importConfig() {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({ title: "Importer une configuration", multiple: false, directory: false, filters: [{ name: "Configuration Orbiterm", extensions: ["json"] }] });
+    const path = await open({ title: tr("Importer une configuration"), multiple: false, directory: false, filters: [{ name: tr("Configuration Orbiterm"), extensions: ["json"] }] });
     if (!path || Array.isArray(path)) return;
     try {
       const r = await api.configImport(path);
       await this.reload();
       const st = r.stats;
       const parts = [
-        `${st.sessions} session(s)`,
-        `${st.folders} dossier(s)`,
-        `${st.macros} macro(s)`,
-        `${st.tunnels} tunnel(s)`,
+        tr("{n} session(s)", { n: st.sessions }),
+        tr("{n} dossier(s)", { n: st.folders }),
+        tr("{n} macro(s)", { n: st.macros }),
+        tr("{n} tunnel(s)", { n: st.tunnels }),
       ];
-      let msg = `Ajouté : ${parts.join(", ")}.`;
-      if (st.skipped) msg += `\n${st.skipped} élément(s) déjà présent(s), non dupliqué(s).`;
-      msg += "\nLes mots de passe seront demandés à la première connexion.";
-      if (r.prefs && (await this.confirm(`${msg}\n\nAppliquer aussi les paramètres de l'interface contenus dans le fichier ?`))) {
+      let msg = tr("Ajouté : {list}.", { list: parts.join(", ") });
+      if (st.skipped) msg += "\n" + tr("{n} élément(s) déjà présent(s), non dupliqué(s).", { n: st.skipped });
+      msg += "\n" + tr("Les mots de passe seront demandés à la première connexion.");
+      if (r.prefs && (await this.confirm(`${msg}\n\n${tr("Appliquer aussi les paramètres de l'interface contenus dans le fichier ?")}`))) {
         // folders and programs of the other computer are kept from this one
         const { defaultShell, termLogDir, sidebarWidth } = this.prefs;
         Object.assign(this.prefs, { ...DEFAULT_PREFS, ...this.prefs, ...r.prefs, defaultShell, termLogDir, sidebarWidth });
@@ -514,14 +520,14 @@ class App {
         return true;
       } catch (e) {
         const err = asApiError(e);
-        const wrong = /phrase secrète incorrecte/.test(err.message);
+        const wrong = /phrase secrète incorrecte|wrong passphrase/i.test(err.message);
         if (err.kind !== "need_passphrase" && !wrong) {
           if (!quiet) this.alert(err.message);
-          else this.info(`Agent SSH : ${path} — ${err.message}`);
+          else this.info(tr("Agent SSH : {path} — {msg}", { path, msg: err.message }));
           return false;
         }
         const name = path.split(/[\\/]/).pop();
-        const r = await this.ask(`${wrong ? "⚠ Phrase secrète incorrecte — " : ""}Agent SSH : phrase secrète de ${name}`, "", true);
+        const r = await this.ask(`${wrong ? tr("⚠ Phrase secrète incorrecte — ") : ""}${tr("Agent SSH : phrase secrète de {name}", { name: name ?? "" })}`, "", true);
         if (!r) return false;
         pass = r.value;
       }
@@ -537,7 +543,7 @@ class App {
     try {
       this.xserver = this.xserver?.running && this.xserver.owned ? await api.xserverStop() : await api.xserverStart();
       if (this.xserver?.running && !this.xserver.owned && this.xserver.kind !== "native")
-        this.info("Un serveur X tourne déjà sur ce poste (127.0.0.1:0) : il sera utilisé pour la redirection X11.");
+        this.info(tr("Un serveur X tourne déjà sur ce poste (127.0.0.1:0) : il sera utilisé pour la redirection X11."));
     } catch (e) {
       this.alert(asApiError(e).message);
     }
@@ -580,7 +586,7 @@ class App {
   }
 
   async deleteTunnel(t: Tunnel) {
-    if (!(await this.confirm(`Supprimer le tunnel « ${t.name} » ?`))) return;
+    if (!(await this.confirm(tr("Supprimer le tunnel « {name} » ?", { name: t.name })))) return;
     await api.tunnelDelete(t.id).catch((e) => this.alert(asApiError(e).message));
     await this.refreshTunnels();
   }
@@ -588,14 +594,14 @@ class App {
   async startTunnel(t: Tunnel, quiet = false) {
     const s = this.store.sessions.find((x) => x.id === t.session_id);
     if (!s) {
-      if (!quiet) this.alert(`Le tunnel « ${t.name} » utilise une session SSH qui n'existe plus.`);
+      if (!quiet) this.alert(tr("Le tunnel « {name} » utilise une session SSH qui n'existe plus.", { name: t.name }));
       return;
     }
     try {
       await this.withSecrets(s, (sec) => api.tunnelStart({ id: t.id, ...sec }));
     } catch (e) {
       const err = asApiError(e);
-      if (err.kind !== "cancelled") this.alert(`Tunnel « ${t.name} » : ${err.message}`);
+      if (err.kind !== "cancelled") this.alert(tr("Tunnel « {name} » : {msg}", { name: t.name, msg: err.message }));
     }
     await this.refreshTunnels();
   }
@@ -618,11 +624,11 @@ class App {
       // offered for every saved session, ticked when it already remembers its password
       // (sessions imported from another computer arrive with it off)
       const canStore = !!s.id && s.remember_password;
-      const cancelled = { kind: "cancelled", message: "Connexion annulée." };
-      const check = s.id ? "Mémoriser dans le trousseau du système" : undefined;
+      const cancelled = { kind: "cancelled", message: tr("Connexion annulée.") };
+      const check = s.id ? tr("Mémoriser dans le trousseau du système") : undefined;
       switch (err.kind) {
         case "need_password": {
-          const r = await this.ask(`${note}Mot de passe pour ${who}`, "", true, check, canStore);
+          const r = await this.ask(note + tr("Mot de passe pour {who}", { who }), "", true, check, canStore);
           if (!r) throw cancelled;
           if (r.checked) await this.rememberPasswords(s);
           return this.withSecrets(s, run, { ...sec, password: r.value, remember: r.checked });
@@ -633,38 +639,38 @@ class App {
           const hops = jumpHops(s);
           const ju = s.extra?.rdp_gateway_user;
           const what = rdgw
-            ? `de la passerelle RD ${ju ? ju + "@" : ""}${s.extra?.rdp_gateway}`
+            ? tr("Mot de passe de la passerelle RD {gw}", { gw: `${ju ? ju + "@" : ""}${s.extra?.rdp_gateway}` })
             : hops.length > 1
-              ? `du rebond SSH n° ${hop + 1} sur ${hops.length} (${hops[hop] ? hopLabel(hops[hop]) : "?"})`
-              : `du rebond SSH ${hops[0] ? hopLabel(hops[0]) : (s.extra?.jump_host ?? "")}`;
-          const r = await this.ask(`${note}Mot de passe ${what}`, "", true, check, canStore);
+              ? tr("Mot de passe du rebond SSH n° {n} sur {total} ({host})", { n: hop + 1, total: hops.length, host: hops[hop] ? hopLabel(hops[hop]) : "?" })
+              : tr("Mot de passe du rebond SSH {host}", { host: hops[0] ? hopLabel(hops[0]) : (s.extra?.jump_host ?? "") });
+          const r = await this.ask(note + what, "", true, check, canStore);
           if (!r) throw cancelled;
           if (r.checked) await this.rememberPasswords(s);
           const next = hop === 0 ? { ...sec, jump_password: r.value } : { ...sec, hop_passwords: { ...sec.hop_passwords, [hop]: r.value } };
           return this.withSecrets(s, run, { ...next, remember: r.checked });
         }
         case "need_passphrase": {
-          const r = await this.ask(`${note}Passphrase de la clé ${s.key_path}`, "", true);
+          const r = await this.ask(note + tr("Passphrase de la clé {path}", { path: s.key_path }), "", true);
           if (!r) throw cancelled;
           return this.withSecrets(s, run, { ...sec, passphrase: r.value });
         }
         case "auth_failed":
-          if (sec.password !== undefined) return this.withSecrets(s, run, { ...sec, password: undefined }, "⚠ Mot de passe refusé — ");
-          if (sec.passphrase !== undefined) return this.withSecrets(s, run, { ...sec, passphrase: undefined }, "⚠ Clé refusée — ");
+          if (sec.password !== undefined) return this.withSecrets(s, run, { ...sec, password: undefined }, tr("⚠ Mot de passe refusé — "));
+          if (sec.passphrase !== undefined) return this.withSecrets(s, run, { ...sec, passphrase: undefined }, tr("⚠ Clé refusée — "));
           break;
         case "jump_auth_failed": {
           const hop = err.hop ?? 0;
           if (hop === 0 && sec.jump_password !== undefined)
-            return this.withSecrets(s, run, { ...sec, jump_password: undefined }, s.kind === "rdp" ? "⚠ Mot de passe de la passerelle refusé — " : "⚠ Mot de passe du rebond refusé — ");
+            return this.withSecrets(s, run, { ...sec, jump_password: undefined }, s.kind === "rdp" ? tr("⚠ Mot de passe de la passerelle refusé — ") : tr("⚠ Mot de passe du rebond refusé — "));
           if (hop > 0 && sec.hop_passwords?.[hop] !== undefined) {
             const { [hop]: _refused, ...rest } = sec.hop_passwords;
-            return this.withSecrets(s, run, { ...sec, hop_passwords: rest }, `⚠ Mot de passe du rebond n° ${hop + 1} refusé — `);
+            return this.withSecrets(s, run, { ...sec, hop_passwords: rest }, tr("⚠ Mot de passe du rebond n° {n} refusé — ", { n: hop + 1 }));
           }
           break;
         }
         case "ssh":
           if (sec.passphrase !== undefined && /decrypt|passphrase|crypto/i.test(err.message))
-            return this.withSecrets(s, run, { ...sec, passphrase: undefined }, "⚠ Passphrase incorrecte — ");
+            return this.withSecrets(s, run, { ...sec, passphrase: undefined }, tr("⚠ Passphrase incorrecte — "));
           break;
       }
       throw err;
@@ -790,7 +796,7 @@ class App {
 
   // ------------------------------------------------------------ macros
   startRecording() {
-    if (!this.active || this.active.state !== "open") return this.alert("Ouvre et sélectionne d'abord un terminal connecté.");
+    if (!this.active || this.active.state !== "open") return this.alert(tr("Ouvre et sélectionne d'abord un terminal connecté."));
     this.recording = { tabKey: this.active.key, steps: [], last: Date.now() };
   }
 
@@ -798,8 +804,8 @@ class App {
     const r = this.recording;
     this.recording = null;
     if (!r) return;
-    if (!r.steps.length) return this.info("Aucune frappe n'a été enregistrée.");
-    const name = await this.askText("Nom de la macro", `Macro ${this.store.macros.length + 1}`);
+    if (!r.steps.length) return this.info(tr("Aucune frappe n'a été enregistrée."));
+    const name = await this.askText(tr("Nom de la macro"), `Macro ${this.store.macros.length + 1}`);
     if (!name) return;
     await api.macroSave({ id: "", name, steps: $state.snapshot(r.steps) as MacroStep[] });
     await this.reload();
@@ -809,7 +815,7 @@ class App {
 
   async playMacro(m: Macro) {
     const targets = this.targets();
-    if (!targets.length) return this.alert("Aucun terminal connecté pour rejouer la macro.");
+    if (!targets.length) return this.alert(tr("Aucun terminal connecté pour rejouer la macro."));
     this.playing = true;
     try {
       for (const st of m.steps) {
@@ -823,14 +829,14 @@ class App {
   }
 
   async renameMacro(m: Macro) {
-    const name = await this.askText("Renommer la macro", m.name);
+    const name = await this.askText(tr("Renommer la macro"), m.name);
     if (!name) return;
     await api.macroSave({ ...($state.snapshot(m) as Macro), name });
     await this.reload();
   }
 
   async deleteMacro(m: Macro) {
-    if (!(await this.confirm(`Supprimer la macro « ${m.name} » ?`))) return;
+    if (!(await this.confirm(tr("Supprimer la macro « {name} » ?", { name: m.name })))) return;
     await api.macroDelete(m.id);
     await this.reload();
   }
@@ -843,7 +849,7 @@ class App {
     try {
       const saved = await api.sessionSave(s);
       await this.reload();
-      if (linked) this.info(`Copie « ${saved.name} » enregistrée dans vos sessions : l'hôte d'origine reste lu dans ~/.ssh/config.`);
+      if (linked) this.info(tr("Copie « {name} » enregistrée dans vos sessions : l'hôte d'origine reste lu dans ~/.ssh/config.", { name: saved.name }));
       if (openAfter) this.openSession(saved);
     } catch (e) {
       this.alert(asApiError(e).message);
@@ -859,8 +865,8 @@ class App {
   }
 
   async deleteSession(s: Session) {
-    if (isLinked(s.id)) return this.info(`« ${s.name} » vient de ~/.ssh/config : supprimez-le dans ce fichier.`);
-    if (!(await this.confirm(`Supprimer la session « ${s.name} » ?`))) return;
+    if (isLinked(s.id)) return this.info(tr("« {name} » vient de ~/.ssh/config : supprimez-le dans ce fichier.", { name: s.name }));
+    if (!(await this.confirm(tr("Supprimer la session « {name} » ?", { name: s.name })))) return;
     await api.sessionDelete(s.id);
     this.recent = this.recent.filter((r) => r.session.id !== s.id);
     this.persistRecent();
@@ -868,21 +874,21 @@ class App {
   }
 
   async newFolder(parent: string) {
-    const name = await this.askText("Nom du dossier", "");
+    const name = await this.askText(tr("Nom du dossier"), "");
     if (!name) return;
     await api.folderSave({ id: "", name, parent });
     await this.reload();
   }
 
   async renameFolder(f: Folder) {
-    const name = await this.askText("Renommer le dossier", f.name);
+    const name = await this.askText(tr("Renommer le dossier"), f.name);
     if (!name) return;
     await api.folderSave({ ...f, name });
     await this.reload();
   }
 
   async deleteFolder(f: Folder) {
-    if (!(await this.confirm(`Supprimer le dossier « ${f.name} », ses sous-dossiers et toutes leurs sessions ?`)))
+    if (!(await this.confirm(tr("Supprimer le dossier « {name} », ses sous-dossiers et toutes leurs sessions ?", { name: f.name }))))
       return;
     await api.folderDelete(f.id);
     await this.reload();
@@ -907,7 +913,7 @@ class App {
   openSession(s: Session, secrets?: Secrets) {
     const p = protocol(s.kind);
     if (!p.ready) {
-      this.info(`Le type de session « ${p.label} » arrive dans une prochaine étape.`);
+      this.info(tr("Le type de session « {name} » arrive dans une prochaine étape.", { name: p.label }));
       return;
     }
     const session = structuredClone($state.snapshot(s)) as Session;
@@ -942,7 +948,7 @@ class App {
     }
     const s = this.blank("", "editor");
     s.extra = { path, conn: connId, source };
-    s.name = path ? path.split(/[\\/]/).pop() || path : "Nouveau fichier";
+    s.name = path ? path.split(/[\\/]/).pop() || path : tr("Nouveau fichier");
     const tab: Tab = { key: crypto.randomUUID(), session: s, title: s.name, connId: null, status: "", state: "open" };
     this.tabs.push(tab);
     this.activeKey = tab.key;
@@ -952,7 +958,7 @@ class App {
   openDiff(left = "", right = "", mode: "files" | "dirs" = "files") {
     const s = this.blank("", "diff");
     s.extra = { left, right, mode };
-    s.name = "Comparaison";
+    s.name = tr("Comparaison");
     const tab: Tab = { key: crypto.randomUUID(), session: s, title: s.name, connId: null, status: "", state: "open" };
     this.tabs.push(tab);
     this.activeKey = tab.key;
@@ -968,7 +974,7 @@ class App {
     } else {
       s.extra = { shell: sh?.id ?? "" };
     }
-    s.name = sh?.label ?? "Terminal local";
+    s.name = sh?.label ?? tr("Terminal local");
     this.openSession(s);
   }
 
@@ -1025,7 +1031,7 @@ class App {
       tab.status = "";
       return null;
     }
-    tab.status = protocol(s.kind).remote ? `Connexion à ${describe(s)}…` : `Démarrage : ${describe(s)}…`;
+    tab.status = protocol(s.kind).remote ? tr("Connexion à {target}…", { target: describe(s) }) : tr("Démarrage : {target}…", { target: describe(s) });
     try {
       const snap = $state.snapshot(s) as Session;
       if (snap.kind === "rdp") {
@@ -1083,7 +1089,7 @@ class App {
     } catch (e) {
       const err = asApiError(e);
       tab.state = "error";
-      tab.status = err.kind === "cancelled" ? err.message : `Échec : ${err.message}`;
+      tab.status = err.kind === "cancelled" ? err.message : tr("Échec : {msg}", { msg: err.message });
       return err;
     }
   }
@@ -1160,7 +1166,7 @@ class App {
   }
 
   async closeTab(tab: Tab) {
-    if (tab.dirty && !(await this.confirm(`« ${tab.title} » a des modifications non enregistrées. Fermer quand même ?`))) return;
+    if (tab.dirty && !(await this.confirm(tr("« {name} » a des modifications non enregistrées. Fermer quand même ?", { name: tab.title })))) return;
     this.typedSecrets.delete(tab.key);
     this.cancelRetry(tab);
     if (tab.connId) await api.termClose(tab.connId).catch(() => {});
@@ -1224,7 +1230,7 @@ class App {
   }
 
   async renameTab(tab: Tab) {
-    const name = await this.askText("Renommer l'onglet", tab.title);
+    const name = await this.askText(tr("Renommer l'onglet"), tab.title);
     if (name) tab.title = name;
   }
 

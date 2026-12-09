@@ -135,7 +135,7 @@ impl AppState {
                 None => Files::Scp(c),
             }),
             Conn::Ftp(f) => Ok(Files::Ftp(f)),
-            _ => Err(AppError::Unsupported("pas d'accès aux fichiers pour cette session".into())),
+            _ => Err(AppError::Unsupported(tr!("pas d'accès aux fichiers pour cette session", "no file access for this session"))),
         }
     }
 
@@ -150,6 +150,12 @@ impl AppState {
 
 // ---------------------------------------------------------------- sessions
 
+/// Language of the messages sent to the interface ("fr" or "en").
+#[tauri::command]
+pub fn set_lang(lang: String) {
+    crate::i18n::set_lang(&lang);
+}
+
 #[tauri::command]
 pub async fn sessions_load(state: State<'_, AppState>) -> AppResult<Store> {
     state.refresh_ssh_config().await;
@@ -160,11 +166,11 @@ pub async fn sessions_load(state: State<'_, AppState>) -> AppResult<Store> {
 fn not_linked(id: &str, folder: &str) -> AppResult<()> {
     if id.starts_with(crate::ssh_config::LINKED_PREFIX) || id == crate::ssh_config::LINKED_FOLDER {
         return Err(AppError::Config(
-            "cet hôte vient de ~/.ssh/config : modifiez ce fichier, ou faites-en une copie dans vos sessions".into(),
+            tr!("cet hôte vient de ~/.ssh/config : modifiez ce fichier, ou faites-en une copie dans vos sessions", "this host comes from ~/.ssh/config: edit that file, or make a copy of it in your sessions"),
         ));
     }
     if folder == crate::ssh_config::LINKED_FOLDER {
-        return Err(AppError::Config("le dossier ~/.ssh/config ne montre que les hôtes de ce fichier".into()));
+        return Err(AppError::Config(tr!("le dossier ~/.ssh/config ne montre que les hôtes de ce fichier", "the ~/.ssh/config folder only shows the hosts of that file")));
     }
     Ok(())
 }
@@ -271,10 +277,10 @@ fn secret_candidates(store: &Store) -> Vec<SavedSecret> {
         out.push(SavedSecret {
             account: kind.secret_key(),
             role: "server".into(),
-            name: format!("Serveur {}", kind.label()),
+            name: tr!("Serveur {}", "{} server", kind.label()),
             kind: String::new(),
             user: String::new(),
-            host: "ce poste".into(),
+            host: tr!("ce poste", "this computer"),
         });
     }
     out
@@ -297,7 +303,7 @@ fn known_secret(store: &Store, account: &str) -> AppResult<()> {
     if secret_candidates(store).iter().any(|c| c.account == account) {
         Ok(())
     } else {
-        Err(AppError::Config("mot de passe inconnu d'Orbiterm".into()))
+        Err(AppError::Config(tr!("mot de passe inconnu d'Orbiterm", "password unknown to Orbiterm")))
     }
 }
 
@@ -306,7 +312,7 @@ fn known_secret(store: &Store, account: &str) -> AppResult<()> {
 pub async fn password_replace(state: State<'_, AppState>, account: String, password: String) -> AppResult<()> {
     known_secret(&*state.store.lock().await, &account)?;
     if password.is_empty() {
-        return Err(AppError::Config("mot de passe vide".into()));
+        return Err(AppError::Config(tr!("mot de passe vide", "empty password")));
     }
     secrets::set_password(&account, &password)
 }
@@ -589,13 +595,13 @@ fn pty_spec(session: &Session, cols: u32, rows: u32) -> AppResult<PtySpawn> {
                     .iter()
                     .find(|s| s.id == wanted)
                     .or_else(|| shells.first())
-                    .ok_or_else(|| AppError::Unsupported("aucun shell local trouvé".into()))?;
+                    .ok_or_else(|| AppError::Unsupported(tr!("aucun shell local trouvé", "no local shell found")))?;
                 (sh.program.clone(), sh.args.clone())
             }
         }
         "wsl" => {
             let wsl = which::which("wsl.exe")
-                .map_err(|_| AppError::Unsupported("WSL n'est pas installé sur ce poste".into()))?;
+                .map_err(|_| AppError::Unsupported(tr!("WSL n'est pas installé sur ce poste", "WSL is not installed on this computer")))?;
             let mut args = vec![];
             let distro = session.opt("distro");
             if !distro.is_empty() {
@@ -606,7 +612,7 @@ fn pty_spec(session: &Session, cols: u32, rows: u32) -> AppResult<PtySpawn> {
         }
         "mosh" => {
             let mosh = which::which("mosh").map_err(|_| {
-                AppError::Unsupported("le client « mosh » est introuvable dans le PATH".into())
+                AppError::Unsupported(tr!("le client « mosh » est introuvable dans le PATH", "the “mosh” client is not in the PATH"))
             })?;
             let target = if session.username.is_empty() {
                 session.host.clone()
@@ -620,7 +626,7 @@ fn pty_spec(session: &Session, cols: u32, rows: u32) -> AppResult<PtySpawn> {
             args.push(target);
             (mosh.to_string_lossy().into_owned(), args)
         }
-        k => return Err(AppError::Unsupported(format!("type de session « {k} »"))),
+        k => return Err(AppError::Unsupported(tr!("type de session « {k} »", "session type “{k}”"))),
     };
     let cwd = session.opt("cwd");
     Ok(PtySpawn {
@@ -715,9 +721,10 @@ pub fn forward_label(f: &Forward, port: u16) -> String {
     let bind = forward::bind_addr(&f.bind_host);
     match f.kind {
         ForwardKind::Local => format!("local {bind}:{port} → {}:{}", f.dest_host, f.dest_port),
-        ForwardKind::Remote => format!(
+        ForwardKind::Remote => tr!(
             "distant {}:{port} → {}:{}",
-            if f.bind_host.is_empty() { "serveur" } else { &f.bind_host },
+            "remote {}:{port} → {}:{}",
+            if f.bind_host.is_empty() { tr!("serveur", "server") } else { f.bind_host.clone() },
             f.dest_host,
             f.dest_port
         ),
@@ -759,7 +766,7 @@ async fn open_ssh(
         },
         AuthMethod::Key => {
             if session.key_path.trim().is_empty() {
-                return Err(AppError::Config("aucune clé privée sélectionnée".into()));
+                return Err(AppError::Config(tr!("aucune clé privée sélectionnée", "no private key selected")));
             }
             let cert = session.opt("ssh_cert").trim();
             Credentials::Key {
@@ -894,7 +901,7 @@ fn rd_gateway(
         return Ok(None);
     }
     if !session.opt("jump_host").trim().is_empty() {
-        return Err(AppError::Config("RDP : choisis soit un rebond SSH, soit une passerelle RD, pas les deux".into()));
+        return Err(AppError::Config(tr!("RDP : choisis soit un rebond SSH, soit une passerelle RD, pas les deux", "RDP: choose either an SSH jump host or an RD gateway, not both")));
     }
     let own = session.opt("rdp_gateway_user").trim();
     let (username, password) = if own.is_empty() {
@@ -1050,9 +1057,9 @@ pub async fn term_open(app: AppHandle, state: State<'_, AppState>, args: OpenArg
                         }
                         // system information: SSH to the same host with the same account (on demand)
                         let slot = if session.opt("rdp_monitor") == "0" {
-                            MonitorSlot::Unavailable("informations système désactivées pour cette session".into())
+                            MonitorSlot::Unavailable(tr!("informations système désactivées pour cette session", "system information disabled for this session"))
                         } else if gateway.is_some() {
-                            MonitorSlot::Unavailable("session via un rebond SSH : informations système indisponibles".into())
+                            MonitorSlot::Unavailable(tr!("session via un rebond SSH : informations système indisponibles", "session through an SSH jump host: system information unavailable"))
                         } else {
                             let u = session.username.trim();
                             let u = u.rsplit_once('\\').map(|(_, u)| u).unwrap_or(u);
@@ -1197,7 +1204,7 @@ pub async fn term_write(state: State<'_, AppState>, conn_id: String, data: Strin
 pub async fn term_write_bytes(state: State<'_, AppState>, conn_id: String, data: String) -> AppResult<()> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
-        .map_err(|e| AppError::Conn(format!("données invalides : {e}")))?;
+        .map_err(|e| AppError::Conn(tr!("données invalides : {e}", "invalid data: {e}")))?;
     state.conn(&conn_id).await?.write(&bytes).await
 }
 
@@ -1212,7 +1219,7 @@ pub struct LocalFileInfo {
 pub async fn local_file_info(path: String) -> AppResult<LocalFileInfo> {
     let md = tokio::fs::metadata(&path).await?;
     if !md.is_file() {
-        return Err(AppError::InvalidPath(format!("{path} n'est pas un fichier")));
+        return Err(AppError::InvalidPath(tr!("{path} n'est pas un fichier", "{path} is not a file")));
     }
     let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     Ok(LocalFileInfo { size: md.len(), mtime })
@@ -1266,14 +1273,14 @@ pub async fn local_trash(path: String) -> AppResult<()> {
 #[tauri::command]
 pub async fn local_open(app: AppHandle, path: String) -> AppResult<()> {
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_path(&path, None::<&str>).map_err(|e| AppError::Conn(format!("ouverture de {path} : {e}")))
+    app.opener().open_path(&path, None::<&str>).map_err(|e| AppError::Conn(tr!("ouverture de {path} : {e}", "opening {path}: {e}")))
 }
 
 /// Shows a local file or folder in the file manager of the system.
 #[tauri::command]
 pub async fn local_reveal(app: AppHandle, path: String) -> AppResult<()> {
     use tauri_plugin_opener::OpenerExt;
-    app.opener().reveal_item_in_dir(&path).map_err(|e| AppError::Conn(format!("{path} : {e}")))
+    app.opener().reveal_item_in_dir(&path).map_err(|e| AppError::Conn(tr!("{path} : {e}", "{path}: {e}")))
 }
 
 /// Reads up to `len` bytes (1 MiB at most) of a local file at `offset`, as base64.
@@ -1317,7 +1324,7 @@ pub async fn local_write_chunk(dir: String, name: String, data: String, create: 
     }
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
-        .map_err(|e| AppError::Conn(format!("données invalides : {e}")))?;
+        .map_err(|e| AppError::Conn(tr!("données invalides : {e}", "invalid data: {e}")))?;
     let mut f = if create {
         tokio::fs::File::create(&path).await?
     } else {
@@ -1378,8 +1385,8 @@ pub async fn monitor_sample(app: AppHandle, state: State<'_, AppState>, conn_id:
     let direct = match state.conns.lock().await.get(&conn_id) {
         Some(Conn::Ssh(c)) => Some(c.clone()),
         Some(Conn::Rdp(_)) => None,
-        Some(_) => return Err(AppError::Unsupported("pas d'informations système pour ce type de session".into())),
-        None => return Err(AppError::Conn("connexion fermée".into())),
+        Some(_) => return Err(AppError::Unsupported(tr!("pas d'informations système pour ce type de session", "no system information for this session type"))),
+        None => return Err(AppError::Conn(tr!("connexion fermée", "connection closed"))),
     };
     let ssh = match direct {
         Some(c) => c,
@@ -1388,7 +1395,7 @@ pub async fn monitor_sample(app: AppHandle, state: State<'_, AppState>, conn_id:
             let mut monitors = state.monitors.lock().await;
             let slot = monitors
                 .remove(&conn_id)
-                .unwrap_or_else(|| MonitorSlot::Unavailable("informations système désactivées pour cette session".into()));
+                .unwrap_or_else(|| MonitorSlot::Unavailable(tr!("informations système désactivées pour cette session", "system information disabled for this session")));
             let (slot, res) = match slot {
                 MonitorSlot::Ready(c) => (MonitorSlot::Ready(c.clone()), Ok(c)),
                 MonitorSlot::Unavailable(m) => (MonitorSlot::Unavailable(m.clone()), Err(m)),
@@ -1411,7 +1418,7 @@ async fn open_monitor(app: &AppHandle, state: &AppState, host: &str, username: &
     // quick probe: most desktops do not run an SSH server
     let probe = tokio::time::timeout(std::time::Duration::from_secs(3), tokio::net::TcpStream::connect((host, 22))).await;
     if !matches!(probe, Ok(Ok(_))) {
-        return Err(format!("aucun accès SSH sur {host} (port 22 fermé) : CPU / mémoire indisponibles"));
+        return Err(tr!("aucun accès SSH sur {host} (port 22 fermé) : CPU / mémoire indisponibles", "no SSH access on {host} (port 22 closed): CPU / memory unavailable"));
     }
     let mut p = crate::ssh::ConnectParams::simple(
         host,
@@ -1425,9 +1432,9 @@ async fn open_monitor(app: &AppHandle, state: &AppState, host: &str, username: &
     let on_data: DataSink = Arc::new(|_| {});
     let on_close: CloseSink = Arc::new(|_| {});
     SshConnection::connect(p, prompter, on_data, on_close).await.map_err(|e| match e {
-        AppError::AuthFailed | AppError::NeedPassword => "SSH : le compte RDP est refusé, informations système indisponibles".to_string(),
-        AppError::HostKeyRejected => "clé SSH refusée : informations système indisponibles".to_string(),
-        e => format!("SSH : {e}"),
+        AppError::AuthFailed | AppError::NeedPassword => tr!("SSH : le compte RDP est refusé, informations système indisponibles", "SSH: the RDP account is refused, system information unavailable"),
+        AppError::HostKeyRejected => tr!("clé SSH refusée : informations système indisponibles", "SSH key refused: system information unavailable"),
+        e => tr!("SSH : {}", "SSH: {}", e.message()),
     })
 }
 
@@ -1827,10 +1834,10 @@ pub async fn download_tree(
     let target = sftp::safe_local_join(local_dir, &name)?;
     if target.exists() {
         if !target.is_dir() {
-            return Err(AppError::Config(format!("{} existe déjà sur ce poste et n'est pas un dossier", target.display())));
+            return Err(AppError::Config(tr!("{} existe déjà sur ce poste et n'est pas un dossier", "{} already exists on this computer and is not a folder", target.display())));
         }
         if !replace {
-            return Err(AppError::Exists(format!("{} (sur ce poste)", target.display())));
+            return Err(AppError::Exists(tr!("{} (sur ce poste)", "{} (on this computer)", target.display())));
         }
     }
     let (dirs, list, skipped) = remote_tree(files, remote).await?;
@@ -1882,10 +1889,10 @@ pub async fn upload_tree(
     let mut existing = std::collections::HashSet::new();
     if let Some(e) = files.list(remote_dir).await?.into_iter().find(|e| e.name == name) {
         if e.kind != "dir" {
-            return Err(AppError::Config(format!("{target} existe déjà sur le serveur et n'est pas un dossier")));
+            return Err(AppError::Config(tr!("{target} existe déjà sur le serveur et n'est pas un dossier", "{target} already exists on the server and is not a folder")));
         }
         if !replace {
-            return Err(AppError::Exists(format!("{target} (sur le serveur)")));
+            return Err(AppError::Exists(tr!("{target} (sur le serveur)", "{target} (on the server)")));
         }
         existing.insert(String::new());
         existing.extend(remote_tree(files, &target).await?.0);
@@ -1952,7 +1959,7 @@ pub async fn sftp_open_external(app: AppHandle, state: State<'_, AppState>, conn
         use tauri_plugin_opener::OpenerExt;
         app.opener()
             .open_path(local.to_string_lossy(), None::<&str>)
-            .map_err(|e| AppError::Conn(format!("ouverture de {name} : {e}")))?;
+            .map_err(|e| AppError::Conn(tr!("ouverture de {name} : {e}", "opening {name}: {e}")))?;
     }
     let path = local.clone();
     tokio::spawn(async move {
@@ -2021,7 +2028,7 @@ pub async fn config_import(state: State<'_, AppState>, path: String) -> AppResul
 pub async fn sessions_export(state: State<'_, AppState>, path: String, sessions: Vec<String>, folder: Option<String>) -> AppResult<usize> {
     let part = bundle::subset(&*state.store.lock().await, &sessions, folder.as_deref());
     if part.sessions.is_empty() {
-        return Err(AppError::Config("aucune session à exporter".into()));
+        return Err(AppError::Config(tr!("aucune session à exporter", "no session to export")));
     }
     bundle::export(std::path::Path::new(&path), &part, None, env!("CARGO_PKG_VERSION"))?;
     Ok(part.sessions.len())
@@ -2060,13 +2067,13 @@ pub async fn text_read(state: State<'_, AppState>, conn_id: String, path: String
     let bytes = if conn_id.is_empty() {
         let len = tokio::fs::metadata(&path).await?.len();
         if len > editor::MAX_BYTES {
-            return Err(AppError::Unsupported("fichier trop volumineux pour l'éditeur (20 Mo au plus)".into()));
+            return Err(AppError::Unsupported(tr!("fichier trop volumineux pour l'éditeur (20 Mo au plus)", "file too large for the editor (20 MB at most)")));
         }
         tokio::fs::read(&path).await?
     } else {
         let files = state.files(&conn_id).await?;
         let (_dir, tmp) = edit_temp()?;
-        let too_big = AppError::Unsupported("fichier trop volumineux pour l'éditeur (20 Mo au plus)".into());
+        let too_big = AppError::Unsupported(tr!("fichier trop volumineux pour l'éditeur (20 Mo au plus)", "file too large for the editor (20 MB at most)"));
         let check = |_: u64, _: u64| {};
         match files {
             Files::Sftp(s) => {
@@ -2182,7 +2189,7 @@ pub async fn tunnel_start(app: AppHandle, state: State<'_, AppState>, args: Tunn
         (t, s)
     };
     if session.kind != "ssh" {
-        return Err(AppError::Config(format!("la session « {} » n'est pas une session SSH", session.name)));
+        return Err(AppError::Config(tr!("la session « {} » n'est pas une session SSH", "the session “{}” is not an SSH session", session.name)));
     }
     let creds = SshSecrets {
         password: args.password,
@@ -2262,10 +2269,10 @@ pub async fn update_download(app: AppHandle, version: String) -> AppResult<()> {
 #[tauri::command]
 pub async fn update_launch(app: AppHandle) -> AppResult<()> {
     let Some((version, path)) = VERIFIED_UPDATE.lock().unwrap().clone() else {
-        return Err(AppError::Config("aucune mise à jour vérifiée à installer".into()));
+        return Err(AppError::Config(tr!("aucune mise à jour vérifiée à installer", "no verified update to install")));
     };
     if !crate::updater::is_newer(&version, env!("CARGO_PKG_VERSION")) {
-        return Err(AppError::Config("cette version n'est pas plus récente que celle installée".into()));
+        return Err(AppError::Config(tr!("cette version n'est pas plus récente que celle installée", "this version is not newer than the installed one")));
     }
     crate::updater::launch(&path)?;
     tokio::spawn(async move {

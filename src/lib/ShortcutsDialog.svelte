@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Aide → Raccourcis clavier: every action with its shortcuts, changeable. "+" records the
   // next key press; a shortcut already used by another action is moved (the other loses it).
   import Modal from "./Modal.svelte";
@@ -79,7 +80,7 @@
     }
     const mine = keysOf(app.prefs.keys, id);
     if (!mine.includes(combo)) save(id, [...mine, combo]);
-    note = moved.length ? `${label(combo, IS_WINDOWS)} retiré de « ${moved.join(" », « ")} ».` : "";
+    note = moved.length ? tr("{key} retiré de « {list} ».", { key: label(combo, IS_WINDOWS), list: moved.join(" », « ") }) : "";
   }
 
   $effect(() => {
@@ -88,7 +89,7 @@
   });
 </script>
 
-<Modal title="Raccourcis clavier" onclose={() => (recording ? (recording = null) : onclose())} width="620px">
+<Modal title={tr("Raccourcis clavier")} onclose={() => (recording ? (recording = null) : onclose())} width="620px">
   <table class="sc" data-shortcuts>
     <tbody>
       {#each ACTIONS as a (a.id)}
@@ -98,18 +99,18 @@
             {#each keysOf(app.prefs.keys, a.id) as k (k)}
               <span class="chip">
                 {label(k, IS_WINDOWS)}
-                <button class="x" title="Retirer ce raccourci" aria-label="Retirer {label(k, IS_WINDOWS)}" onclick={() => remove(a.id, k)}>×</button>
+                <button class="x" title={tr("Retirer ce raccourci")} aria-label={tr("Retirer {key}", { key: label(k, IS_WINDOWS) })} onclick={() => remove(a.id, k)}>×</button>
               </span>
             {/each}
             {#if recording === a.id}
-              <span class="wait">Appuyez sur la combinaison… (Échap : annuler)</span>
+              <span class="wait">{tr("Appuyez sur la combinaison… (Échap : annuler)")}</span>
             {:else if !keysOf(app.prefs.keys, a.id).length}
-              <span class="none">aucun</span>
+              <span class="none">{tr("aucun")}</span>
             {/if}
           </td>
           <td class="act">
-            <button class="mini" title="Ajouter un raccourci" onclick={() => start(a.id)} data-sc-add={a.id}>{recording === a.id ? "Annuler" : "Ajouter"}</button>
-            <button class="mini" title="Raccourcis d'origine" disabled={isDefault(a.id)} onclick={() => reset(a.id)}>Par défaut</button>
+            <button class="mini" title={tr("Ajouter un raccourci")} onclick={() => start(a.id)} data-sc-add={a.id}>{recording === a.id ? tr("Annuler") : tr("Ajouter")}</button>
+            <button class="mini" title={tr("Raccourcis d'origine")} disabled={isDefault(a.id)} onclick={() => reset(a.id)}>{tr("Par défaut")}</button>
           </td>
         </tr>
       {/each}
@@ -117,11 +118,11 @@
   </table>
   {#if note}<p class="note" data-sc-note>{note}</p>{/if}
   <p class="fixed">
-    Fixes : Ctrl+S / Ctrl+F / Ctrl+G dans l'éditeur · sélection = copie, clic droit = coller dans les terminaux ·
-    {IS_WINDOWS ? "bureau à distance en plein écran : Ctrl+Alt+Fin = Ctrl+Alt+Suppr, Ctrl+Alt+Pause quitte le plein écran" : "bureau à distance en plein écran : Ctrl+Alt+Pause quitte le plein écran"}.
+    {tr("Fixes : Ctrl+S / Ctrl+F / Ctrl+G dans l'éditeur · sélection = copie, clic droit = coller dans les terminaux ·")}
+    {IS_WINDOWS ? tr("bureau à distance en plein écran : Ctrl+Alt+Fin = Ctrl+Alt+Suppr, Ctrl+Alt+Pause quitte le plein écran") : tr("bureau à distance en plein écran : Ctrl+Alt+Pause quitte le plein écran")}.
   </p>
   {#snippet actions()}
-    <button class="dlg" onclick={resetAll} disabled={!Object.keys(app.prefs.keys).length}>Tout rétablir</button>
+    <button class="dlg" onclick={resetAll} disabled={!Object.keys(app.prefs.keys).length}>{tr("Tout rétablir")}</button>
     <button class="primary dlg" onclick={onclose}>OK</button>
   {/snippet}
 </Modal>

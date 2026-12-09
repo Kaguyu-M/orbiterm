@@ -29,7 +29,7 @@ pub struct KeyInfo {
 }
 
 fn err(e: impl std::fmt::Display) -> AppError {
-    AppError::Config(format!("clé : {e}"))
+    AppError::Config(tr!("clé : {e}", "key: {e}"))
 }
 
 /// Generates a key. `kind`: ed25519, ecdsa256, ecdsa384, ecdsa521, rsa2048, rsa3072, rsa4096.
@@ -56,7 +56,7 @@ pub fn generate(kind: &str, comment: &str) -> AppResult<PrivateKey> {
         k if k.starts_with("rsa") => {
             let bits: usize = k[3..].parse().map_err(|_| err(format!("type inconnu {k}")))?;
             if !(2048..=8192).contains(&bits) {
-                return Err(err("taille RSA entre 2048 et 8192 bits"));
+                return Err(err(tr!("taille RSA entre 2048 et 8192 bits", "RSA size between 2048 and 8192 bits")));
             }
             let pair = RsaKeypair::random(&mut rng, bits).map_err(err)?;
             PrivateKey::new(KeypairData::from(pair), "").map_err(err)?
@@ -78,14 +78,14 @@ pub fn load(path: &Path, passphrase: Option<&str>) -> AppResult<PrivateKey> {
             return Err(AppError::NeedPassphrase);
         }
         return PrivateKey::from_ppk(&text, pass.map(str::to_string)).map_err(|e| match e.to_string() {
-            m if m.contains("MAC") => AppError::Config("phrase secrète incorrecte".into()),
+            m if m.contains("MAC") => AppError::Config(tr!("phrase secrète incorrecte", "wrong passphrase")),
             m => err(m),
         });
     }
     let key = russh::keys::decode_secret_key(&text, pass).map_err(|e| match e {
         russh::keys::Error::KeyIsEncrypted => AppError::NeedPassphrase,
         e if pass.is_some() && e.to_string().to_lowercase().contains("decrypt") => {
-            AppError::Config("phrase secrète incorrecte".into())
+            AppError::Config(tr!("phrase secrète incorrecte", "wrong passphrase"))
         }
         e => err(e),
     })?;
@@ -161,7 +161,7 @@ fn private_blob(key: &PrivateKey) -> AppResult<Vec<u8>> {
                 put_mpint(&mut b, m.as_positive_bytes().ok_or_else(|| err("RSA invalide"))?);
             }
         }
-        _ => return Err(AppError::Unsupported("type de clé non exportable en .ppk".into())),
+        _ => return Err(AppError::Unsupported(tr!("type de clé non exportable en .ppk", "key type cannot be exported to .ppk"))),
     }
     Ok(b)
 }
@@ -255,7 +255,7 @@ fn write_private(path: &Path, text: &str) -> AppResult<()> {
 
 fn with_current<T>(f: impl FnOnce(&mut PrivateKey) -> AppResult<T>) -> AppResult<T> {
     let mut g = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
-    let key = g.as_mut().ok_or_else(|| AppError::Config("aucune clé générée ou chargée".into()))?;
+    let key = g.as_mut().ok_or_else(|| AppError::Config(tr!("aucune clé générée ou chargée", "no key generated or loaded")))?;
     f(key)
 }
 

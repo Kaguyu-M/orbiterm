@@ -109,7 +109,7 @@ fn moba_bool(s: Option<&&str>) -> bool {
 /// Parses one bookmark value: `#<icon>#<proto>%<fields…>#<terminal>#…`.
 fn moba_session(name: &str, value: &str, home: &Path) -> Result<Session, String> {
     let blocks: Vec<&str> = value.trim().trim_start_matches('#').split('#').collect();
-    let proto_block = blocks.get(1).ok_or_else(|| format!("{name} : format inconnu"))?;
+    let proto_block = blocks.get(1).ok_or_else(|| tr!("{name} : format inconnu", "{name}: unknown format"))?;
     let f: Vec<&str> = proto_block.split('%').collect();
     let proto = f[0].trim();
     let kind = match proto {
@@ -121,13 +121,13 @@ fn moba_session(name: &str, value: &str, home: &Path) -> Result<Session, String>
         "6" => "ftp",
         "7" => "sftp",
         "11" => "browser",
-        other => return Err(format!("{name} : type de session MobaXterm n°{other} non pris en charge")),
+        other => return Err(tr!("{name} : type de session MobaXterm n°{other} non pris en charge", "{name}: MobaXterm session type {other} not supported")),
     };
     let field = |i: usize| f.get(i).map(|v| moba_unescape(v.trim())).unwrap_or_default();
     let mut s = blank(kind, &moba_unescape(name.trim()));
     s.host = field(1);
     if s.host.is_empty() {
-        return Err(format!("{name} : hôte vide"));
+        return Err(tr!("{name} : hôte vide", "{name}: empty host"));
     }
     if kind != "browser" {
         s.port = field(2).parse().unwrap_or(s.port);
@@ -270,13 +270,13 @@ pub fn putty_session(raw_name: &str, v: &HashMap<String, String>) -> Result<Sess
         "telnet" => "telnet",
         "rlogin" => "rlogin",
         "serial" => "serial",
-        other => return Err(format!("{name} : protocole PuTTY « {other} » non pris en charge")),
+        other => return Err(tr!("{name} : protocole PuTTY « {other} » non pris en charge", "{name}: PuTTY protocol “{other}” not supported")),
     };
     let mut s = blank(kind, &name);
     if kind == "serial" {
         let line = get("SerialLine");
         if line.is_empty() {
-            return Err(format!("{name} : port série vide"));
+            return Err(tr!("{name} : port série vide", "{name}: empty serial port"));
         }
         s.extra.insert("serial_port".into(), line);
         s.extra.insert("baud".into(), get("SerialSpeed").if_empty("9600"));
@@ -308,7 +308,7 @@ pub fn putty_session(raw_name: &str, v: &HashMap<String, String>) -> Result<Sess
         host = h.to_string();
     }
     if host.is_empty() {
-        return Err(format!("{name} : hôte vide"));
+        return Err(tr!("{name} : hôte vide", "{name}: empty host"));
     }
     s.host = host;
     s.port = get("PortNumber").parse().unwrap_or(s.port);
@@ -482,7 +482,7 @@ pub fn load(source: &str, path: Option<&str>) -> AppResult<(String, Batch)> {
             Ok(("OpenSSH".into(), ssh_config_batch(&crate::ssh_config::SshConfig::load(&p, &h))))
         }
         "file" => {
-            let p = PathBuf::from(path.ok_or_else(|| AppError::Config("aucun fichier".into()))?);
+            let p = PathBuf::from(path.ok_or_else(|| AppError::Config(tr!("aucun fichier", "no file")))?);
             let text = read_text(&p)?;
             if text.contains("[Bookmarks") {
                 Ok(("MobaXterm".into(), parse_mobaxterm(&text, &h)))
@@ -490,7 +490,7 @@ pub fn load(source: &str, path: Option<&str>) -> AppResult<(String, Batch)> {
                 Ok(("OpenSSH".into(), ssh_config_batch(&crate::ssh_config::SshConfig::load(&p, &h))))
             }
         }
-        other => Err(AppError::Config(format!("source d'import inconnue : {other}"))),
+        other => Err(AppError::Config(tr!("source d'import inconnue : {other}", "unknown import source: {other}"))),
     }
 }
 

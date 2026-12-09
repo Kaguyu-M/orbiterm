@@ -68,7 +68,7 @@ pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> s
                     let (tx, rx) = mpsc::unbounded_channel();
                     pending.lock().await.insert(cookie.clone(), tx);
                     if let Err(e) = run_test(stream, peer, rx, &ctx).await {
-                        ctx.log.log(format!("{} : test interrompu ({e})", peer.ip()));
+                        ctx.log.log(tr!("{} : test interrompu ({e})", "{}: test interrupted ({e})", peer.ip()));
                     }
                     pending.lock().await.remove(&cookie);
                     busy.store(false, Ordering::SeqCst);
@@ -124,12 +124,12 @@ async fn run_test(mut ctl: TcpStream, peer: SocketAddr, mut data_rx: mpsc::Unbou
         .await
         .map_err(|_| std::io::Error::other("paramètres non reçus"))??;
     if params.get("udp").and_then(Value::as_bool).unwrap_or(false) || params.get("sctp").is_some() {
-        ctx.log.log(format!("{} : seul le TCP est pris en charge (pas d'option -u)", peer.ip()));
+        ctx.log.log(tr!("{} : seul le TCP est pris en charge (pas d'option -u)", "{}: only TCP is supported (no -u option)", peer.ip()));
         refuse(&mut ctl).await;
         return Ok(());
     }
     if params.get("authtoken").is_some() {
-        ctx.log.log(format!("{} : l'authentification iperf3 n'est pas prise en charge", peer.ip()));
+        ctx.log.log(tr!("{} : l'authentification iperf3 n'est pas prise en charge", "{}: iperf3 authentication is not supported", peer.ip()));
         refuse(&mut ctl).await;
         return Ok(());
     }
@@ -137,15 +137,16 @@ async fn run_test(mut ctl: TcpStream, peer: SocketAddr, mut data_rx: mpsc::Unbou
     let reverse = params.get("reverse").and_then(Value::as_bool).unwrap_or(false);
     let bidir = params.get("bidirectional").and_then(Value::as_bool).unwrap_or(false);
     if bidir {
-        ctx.log.log(format!("{} : le mode bidirectionnel (--bidir) n'est pas pris en charge", peer.ip()));
+        ctx.log.log(tr!("{} : le mode bidirectionnel (--bidir) n'est pas pris en charge", "{}: bidirectional mode (--bidir) is not supported", peer.ip()));
         refuse(&mut ctl).await;
         return Ok(());
     }
     let block = params.get("len").and_then(Value::as_u64).unwrap_or(128 * 1024).clamp(1024, 1 << 20) as usize;
-    ctx.log.log(format!(
+    ctx.log.log(tr!(
         "{} : test {} ({} flux{})",
+        "{}: {} test ({} stream(s){})",
         peer.ip(),
-        if reverse { "inverse : ce poste envoie" } else { "normal : ce poste reçoit" },
+        if reverse { tr!("inverse : ce poste envoie", "reverse: this computer sends") } else { tr!("normal : ce poste reçoit", "normal: this computer receives") },
         parallel,
         params.get("time").and_then(Value::as_u64).map(|t| format!(", {t} s")).unwrap_or_default()
     ));
@@ -202,7 +203,7 @@ async fn run_test(mut ctl: TcpStream, peer: SocketAddr, mut data_rx: mpsc::Unbou
         Ok(TEST_END) => {}
         Ok(CLIENT_TERMINATE) | Err(_) => {
             workers.abort_all();
-            ctx.log.log(format!("{} : test abandonné par le client", peer.ip()));
+            ctx.log.log(tr!("{} : test abandonné par le client", "{}: test given up by the client", peer.ip()));
             return Ok(());
         }
         Ok(other) => return Err(std::io::Error::other(format!("état inattendu {other}"))),
@@ -239,16 +240,17 @@ async fn run_test(mut ctl: TcpStream, peer: SocketAddr, mut data_rx: mpsc::Unbou
     write_json(&mut ctl, &results).await?;
     ctl.write_all(&[DISPLAY_RESULTS]).await?;
     if !matches!(tokio::time::timeout(Duration::from_secs(5), state(&mut ctl)).await, Ok(Ok(IPERF_DONE))) {
-        ctx.log.log(format!("{} : fin de test incomplète", peer.ip()));
+        ctx.log.log(tr!("{} : fin de test incomplète", "{}: incomplete test end", peer.ip()));
     }
     let mbits = if elapsed > 0.0 { total as f64 * 8.0 / elapsed / 1e6 } else { 0.0 };
-    ctx.log.log(format!(
+    ctx.log.log(tr!(
         "{} : {:.1} Mo en {:.1} s, {:.1} Mbit/s {}",
+        "{}: {:.1} MB in {:.1} s, {:.1} Mbit/s {}",
         peer.ip(),
         total as f64 / 1e6,
         elapsed,
         mbits,
-        if reverse { "envoyés" } else { "reçus" }
+        if reverse { tr!("envoyés", "sent") } else { tr!("reçus", "received") }
     ));
     Ok(())
 }

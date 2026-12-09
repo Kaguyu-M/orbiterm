@@ -100,7 +100,7 @@ fn hash(p: &Path) -> Option<[u8; 32]> {
 pub fn compare(left: &Path, right: &Path) -> AppResult<DirDiff> {
     for p in [left, right] {
         if !p.is_dir() {
-            return Err(AppError::InvalidPath(format!("{} n'est pas un dossier", p.display())));
+            return Err(AppError::InvalidPath(tr!("{} n'est pas un dossier", "{} is not a folder", p.display())));
         }
     }
     let mut budget = MAX_ENTRIES;

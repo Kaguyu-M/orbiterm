@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import { onDestroy } from "svelte";
   import Modal from "./Modal.svelte";
   import Icon from "./Icon.svelte";
@@ -7,7 +8,7 @@
   import { clipWrite } from "./clipboard";
 
   const TYPES: Array<[string, string]> = [
-    ["ed25519", "Ed25519 (recommandé)"],
+    ["ed25519", tr("Ed25519 (recommandé)")],
     ["ecdsa256", "ECDSA P-256"],
     ["ecdsa384", "ECDSA P-384"],
     ["ecdsa521", "ECDSA P-521"],
@@ -64,12 +65,12 @@
     run(async () => {
       key = await api.keyGenerate(kind, comment.trim());
       comment = key.comment;
-      msg = "Clé générée. Enregistre maintenant la clé privée (garde-la pour toi) et la clé publique (à installer sur les serveurs).";
+      msg = tr("Clé générée. Enregistre maintenant la clé privée (garde-la pour toi) et la clé publique (à installer sur les serveurs).");
     });
 
   const load = () =>
     run(async () => {
-      const path = await pickOpen("Charger une clé privée (OpenSSH ou PuTTY .ppk)");
+      const path = await pickOpen(tr("Charger une clé privée (OpenSSH ou PuTTY .ppk)"));
       if (!path) return;
       let pass: string | undefined;
       for (;;) {
@@ -78,14 +79,14 @@
           break;
         } catch (e) {
           const err = asApiError(e);
-          if (err.kind !== "need_passphrase" && !/phrase secrète incorrecte/.test(err.message)) throw e;
-          const p = await app.ask(`${pass === undefined ? "" : "⚠ Phrase secrète incorrecte — "}Phrase secrète de ${path.split(/[\\/]/).pop()}`, "", true);
+          if (err.kind !== "need_passphrase" && !/phrase secrète incorrecte|wrong passphrase/i.test(err.message)) throw e;
+          const p = await app.ask(`${pass === undefined ? "" : tr("⚠ Phrase secrète incorrecte — ")}${tr("Phrase secrète de {name}", { name: path.split(/[\\/]/).pop() ?? "" })}`, "", true);
           if (p === null) return;
           pass = p.value;
         }
       }
       comment = key.comment;
-      msg = "Clé chargée : tu peux la réenregistrer dans l'autre format ou changer sa phrase secrète.";
+      msg = tr("Clé chargée : tu peux la réenregistrer dans l'autre format ou changer sa phrase secrète.");
     });
 
   async function setComment() {
@@ -97,30 +98,30 @@
       await setComment();
       const base = key!.algorithm === "ssh-ed25519" ? "id_ed25519" : key!.algorithm.startsWith("ecdsa") ? "id_ecdsa" : "id_rsa";
       const path = await pickSave({
-        title: format === "ppk" ? "Enregistrer la clé privée (PuTTY .ppk)" : "Enregistrer la clé privée (OpenSSH)",
+        title: format === "ppk" ? tr("Enregistrer la clé privée (PuTTY .ppk)") : tr("Enregistrer la clé privée (OpenSSH)"),
         defaultPath: format === "ppk" ? `${base}.ppk` : base,
-        filters: format === "ppk" ? [{ name: "Clé PuTTY", extensions: ["ppk"] }] : undefined,
+        filters: format === "ppk" ? [{ name: tr("Clé PuTTY"), extensions: ["ppk"] }] : undefined,
       });
       if (!path) return;
       await api.keySavePrivate(path, format, pass1);
-      msg = `Clé privée enregistrée${pass1 ? " (protégée par la phrase secrète)" : " sans phrase secrète"} : ${path}`;
+      msg = (pass1 ? tr("Clé privée enregistrée (protégée par la phrase secrète) :") : tr("Clé privée enregistrée sans phrase secrète :")) + " " + path;
     });
 
   const savePublic = () =>
     run(async () => {
       await setComment();
       const base = key!.algorithm === "ssh-ed25519" ? "id_ed25519" : key!.algorithm.startsWith("ecdsa") ? "id_ecdsa" : "id_rsa";
-      const path = await pickSave({ title: "Enregistrer la clé publique", defaultPath: `${base}.pub`, filters: [{ name: "Clé publique", extensions: ["pub"] }] });
+      const path = await pickSave({ title: tr("Enregistrer la clé publique"), defaultPath: `${base}.pub`, filters: [{ name: tr("Clé publique"), extensions: ["pub"] }] });
       if (!path) return;
       await api.keySavePublic(path);
-      msg = `Clé publique enregistrée : ${path}`;
+      msg = tr("Clé publique enregistrée : {path}", { path });
     });
 
   const copyPublic = () =>
     run(async () => {
       await setComment();
       await clipWrite(key!.public_openssh);
-      msg = "Clé publique copiée : colle-la dans ~/.ssh/authorized_keys sur le serveur.";
+      msg = tr("Clé publique copiée : colle-la dans ~/.ssh/authorized_keys sur le serveur.");
     });
 
   function close() {
@@ -130,53 +131,53 @@
   onDestroy(() => void api.keyForget().catch(() => {}));
 </script>
 
-<Modal title="Générateur de clés SSH" onclose={close} width="680px">
+<Modal title={tr("Générateur de clés SSH")} onclose={close} width="680px">
   <div class="form">
-    <label for="kg-t">Type de clé</label>
+    <label for="kg-t">{tr("Type de clé")}</label>
     <span class="row">
       <select id="kg-t" bind:value={kind} disabled={busy}>
         {#each TYPES as [v, l] (v)}<option value={v}>{l}</option>{/each}
       </select>
-      <button class="primary" onclick={generate} disabled={busy} data-kg-generate><Icon name="key" size={14} /> {busy && !key ? "Génération…" : "Générer"}</button>
-      <button onclick={load} disabled={busy} data-kg-load><Icon name="folder" size={14} /> Charger une clé…</button>
+      <button class="primary" onclick={generate} disabled={busy} data-kg-generate><Icon name="key" size={14} /> {busy && !key ? tr("Génération…") : tr("Générer")}</button>
+      <button onclick={load} disabled={busy} data-kg-load><Icon name="folder" size={14} /> {tr("Charger une clé…")}</button>
     </span>
   </div>
 
   {#if key}
     <div class="key">
       <div class="pub">
-        <div class="lt">Clé publique (à ajouter dans <code>~/.ssh/authorized_keys</code>)</div>
+        <div class="lt">{tr("Clé publique (à ajouter dans")} <code>{tr("~/.ssh/authorized_keys")}</code>)</div>
         <textarea readonly rows="4" spellcheck="false" data-kg-public onfocus={(e) => e.currentTarget.select()}>{key.public_openssh}</textarea>
         <div class="meta">
           <span>{key.algorithm} · {key.bits} bits</span>
           <span class="mono" data-kg-fp>{key.fingerprint}</span>
         </div>
       </div>
-      <pre class="art" title="Représentation visuelle de l'empreinte">{key.randomart}</pre>
+      <pre class="art" title={tr("Représentation visuelle de l'empreinte")}>{key.randomart}</pre>
     </div>
     <div class="form">
-      <label for="kg-c">Commentaire</label>
+      <label for="kg-c">{tr("Commentaire")}</label>
       <input id="kg-c" bind:value={comment} onchange={() => run(setComment)} spellcheck="false" />
-      <label for="kg-p1">Phrase secrète</label>
-      <input id="kg-p1" type="password" bind:value={pass1} placeholder="(aucune — déconseillé)" autocomplete="new-password" />
-      <label for="kg-p2">Confirmation</label>
+      <label for="kg-p1">{tr("Phrase secrète")}</label>
+      <input id="kg-p1" type="password" bind:value={pass1} placeholder={tr("(aucune — déconseillé)")} autocomplete="new-password" />
+      <label for="kg-p2">{tr("Confirmation")}</label>
       <input id="kg-p2" type="password" bind:value={pass2} class:bad={mismatch} autocomplete="new-password" />
     </div>
     <div class="save">
-      <button onclick={copyPublic} disabled={busy}><Icon name="copy" size={14} /> Copier la clé publique</button>
-      <button onclick={savePublic} disabled={busy}>Enregistrer la clé publique…</button>
-      <button onclick={() => savePrivate("openssh")} disabled={busy || mismatch} data-kg-save-openssh>Enregistrer la clé privée (OpenSSH)…</button>
-      <button onclick={() => savePrivate("ppk")} disabled={busy || mismatch} data-kg-save-ppk>Enregistrer au format PuTTY (.ppk)…</button>
+      <button onclick={copyPublic} disabled={busy}><Icon name="copy" size={14} /> {tr("Copier la clé publique")}</button>
+      <button onclick={savePublic} disabled={busy}>{tr("Enregistrer la clé publique…")}</button>
+      <button onclick={() => savePrivate("openssh")} disabled={busy || mismatch} data-kg-save-openssh>{tr("Enregistrer la clé privée (OpenSSH)…")}</button>
+      <button onclick={() => savePrivate("ppk")} disabled={busy || mismatch} data-kg-save-ppk>{tr("Enregistrer au format PuTTY (.ppk)…")}</button>
     </div>
   {:else}
-    <p class="muted">Crée une paire de clés pour te connecter sans mot de passe, ou charge une clé existante pour la convertir entre les formats OpenSSH et PuTTY (.ppk) ou changer sa phrase secrète.</p>
+    <p class="muted">{tr("Crée une paire de clés pour te connecter sans mot de passe, ou charge une clé existante pour la convertir entre les formats OpenSSH et PuTTY (.ppk) ou changer sa phrase secrète.")}</p>
   {/if}
-  {#if mismatch && key}<p class="error">Les deux phrases secrètes sont différentes.</p>{/if}
+  {#if mismatch && key}<p class="error">{tr("Les deux phrases secrètes sont différentes.")}</p>{/if}
   {#if msg}<p class="ok" data-kg-msg>{msg}</p>{/if}
   {#if error}<p class="error" data-kg-error>{error}</p>{/if}
 
   {#snippet actions()}
-    <button class="dlg" onclick={close}>Fermer</button>
+    <button class="dlg" onclick={close}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

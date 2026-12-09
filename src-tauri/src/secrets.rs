@@ -20,7 +20,7 @@ const BACKOFF: Duration = Duration::from_secs(300);
 static UNRESPONSIVE_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn unavailable() -> AppError {
-    AppError::Keyring("le trousseau de mots de passe du système ne répond pas (déverrouillage annulé ?)".into())
+    AppError::Keyring(tr!("le trousseau de mots de passe du système ne répond pas (déverrouillage annulé ?)", "the system password keyring does not answer (unlocking cancelled?)"))
 }
 
 /// Runs a keyring operation on its own thread, bounded by [`TIMEOUT`].

@@ -182,7 +182,7 @@ pub fn config_dir() -> AppResult<PathBuf> {
     }
     directories::ProjectDirs::from("com", "Orbiterm", "Orbiterm")
         .map(|d| d.config_dir().to_path_buf())
-        .ok_or_else(|| AppError::Config("dossier de configuration introuvable".into()))
+        .ok_or_else(|| AppError::Config(tr!("dossier de configuration introuvable", "configuration folder not found")))
 }
 
 /// Directory for data that can be rebuilt (RDP bitmap cache): never exported with the
@@ -193,7 +193,7 @@ pub fn cache_dir() -> AppResult<PathBuf> {
     }
     directories::ProjectDirs::from("com", "Orbiterm", "Orbiterm")
         .map(|d| d.cache_dir().to_path_buf())
-        .ok_or_else(|| AppError::Config("dossier de cache introuvable".into()))
+        .ok_or_else(|| AppError::Config(tr!("dossier de cache introuvable", "cache folder not found")))
 }
 
 impl Store {
@@ -242,7 +242,7 @@ impl Store {
         let mut p = f.parent.clone();
         while !p.is_empty() {
             if p == f.id {
-                return Err(AppError::Config("un dossier ne peut pas être son propre parent".into()));
+                return Err(AppError::Config(tr!("un dossier ne peut pas être son propre parent", "a folder cannot be its own parent")));
             }
             p = self.folders.iter().find(|x| x.id == p).map(|x| x.parent.clone()).unwrap_or_default();
         }

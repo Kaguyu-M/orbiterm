@@ -22,6 +22,7 @@
 </script>
 
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import { PcmPlayer } from "./audio";
   // Embedded RDP session: the remote desktop drawn in a canvas, fed by the backend (IronRDP).
   import { clipRead, clipWrite } from "./clipboard";
@@ -64,12 +65,12 @@
   let gpuNote = "";
   /** Can the tab composite the pipeline? "" when it can, else why not. */
   function gpuWhyNot(): string {
-    if (!app.prefs.rdpGpu) return "dessin GPU désactivé";
-    if (tab.session.extra?.rdp_gpu === "0") return "désactivé pour cette session";
+    if (!app.prefs.rdpGpu) return tr("dessin GPU désactivé");
+    if (tab.session.extra?.rdp_gpu === "0") return tr("désactivé pour cette session");
     const s = surface();
-    if (!s.gl2) return `pas de WebGL 2 (dessin ${s.kind})`;
+    if (!s.gl2) return tr("pas de WebGL 2 (dessin {kind})", { kind: s.kind });
     // Windows: the tab decodes H.264 (WebCodecs); Linux: the backend decodes it (GStreamer)
-    if (!gpuCapable(s.gl2, IS_WINDOWS)) return "pas de décodeur WebCodecs";
+    if (!gpuCapable(s.gl2, IS_WINDOWS)) return tr("pas de décodeur WebCodecs");
     return "";
   }
   function gpuWanted(): boolean {
@@ -204,8 +205,8 @@
     if ((showStats || full) && now - stat.since >= 1000) {
       const s = (now - stat.since) / 1000;
       const codec = ["bitmaps", "GFX", "H.264"][stat.mode] ?? "?";
-      const link = stat.rtt < 0 ? "" : ` · lien ${stat.rtt} ms${stat.kbps ? `, ${stat.kbps >= 10000 ? Math.round(stat.kbps / 1000) : (stat.kbps / 1000).toFixed(1)} Mbit/s` : ""}`;
-      statText = `${Math.round(stat.frames / s)} i/s · réseau ${((stat.wire - stat.wire0) / s / 1024).toFixed(2)} Mo/s ${stat.udp ? "UDP" : "TCP"} · ${codec}${link} · retard ${Math.round(stat.maxLag)} ms · ${gpuLabel()}`;
+      const link = stat.rtt < 0 ? "" : ` · ${tr("lien")} ${stat.rtt} ms${stat.kbps ? `, ${stat.kbps >= 10000 ? Math.round(stat.kbps / 1000) : (stat.kbps / 1000).toFixed(1)} Mbit/s` : ""}`;
+      statText = `${Math.round(stat.frames / s)} ${tr("i/s")} · ${tr("réseau")} ${((stat.wire - stat.wire0) / s / 1024).toFixed(2)} ${tr("Mo/s")} ${stat.udp ? "UDP" : "TCP"} · ${codec}${link} · ${tr("retard")} ${Math.round(stat.maxLag)} ms · ${gpuLabel()}`;
       Object.assign(stat, { frames: 0, bytes: 0, maxLag: 0, since: now, wire0: stat.wire });
     }
   }
@@ -214,9 +215,9 @@
     if (gpu) {
       const s = gpu.stats;
       if (!IS_WINDOWS) return "GPU (composition)";
-      return `GPU H.264${s.pictures ? ` (décodage ${(s.decodeMs / s.pictures).toFixed(1)} ms)` : ""}`;
+      return `GPU H.264${s.pictures ? ` (${tr("décodage")} ${(s.decodeMs / s.pictures).toFixed(1)} ms)` : ""}`;
     }
-    return (surf?.kind === "webgl" ? "GPU" : "2D") + (gpuNote ? ` (composition GPU arrêtée : ${gpuNote})` : "");
+    return (surf?.kind === "webgl" ? "GPU" : "2D") + (gpuNote ? ` (${tr("composition GPU arrêtée : {why}", { why: gpuNote })})` : "");
   }
 
   function onMessage(ev: MessageEvent) {
@@ -296,7 +297,7 @@
     ws?.close();
     setGpu(false);
     connected = false;
-    status = "Ouverture du bureau à distance…";
+    status = tr("Ouverture du bureau à distance…");
     const v = await api.rdpUrl(connId);
     desk = { w: v.width, h: v.height };
     const s = new WebSocket(v.url);
@@ -320,12 +321,12 @@
       // the backend reason (server logoff, error…) arrives with term-closed
       if (closing) {
         // logoff requested from the bar: the server ending the connection is the expected outcome
-        status = "Session distante fermée.";
+        status = tr("Session distante fermée.");
         setTimeout(() => app.closeTab(tab), 1500);
         return;
       }
       setTimeout(() => {
-        if (ws === s) status = tab.status ? `Bureau à distance déconnecté : ${tab.status}` : "Bureau à distance déconnecté.";
+        if (ws === s) status = tab.status ? tr("Bureau à distance déconnecté : {why}", { why: tab.status }) : tr("Bureau à distance déconnecté.");
       }, 150);
     };
   }
@@ -334,7 +335,7 @@
     const id = tab.connId;
     if (id && id !== attachedTo && canvas) {
       attachedTo = id;
-      attach(id).catch((e) => (status = `Échec : ${e?.message ?? e}`));
+      attach(id).catch((e) => (status = tr("Échec : {msg}", { msg: e?.message ?? String(e) })));
     }
   });
 
@@ -478,7 +479,7 @@
   async function logoff(os: RemoteOs) {
     menuOpen = false;
     const label = os === "windows" ? "Windows" : "Linux";
-    if (!(await app.confirm(`Fermer la session ${label} de ${tab.session.username || "l'utilisateur"} sur ${tab.session.host} ? Les programmes ouverts dans cette session seront fermés.`)))
+    if (!(await app.confirm(tr("Fermer la session {os} de {user} sur {host} ? Les programmes ouverts dans cette session seront fermés.", { os: label, user: tab.session.username || tr("l'utilisateur"), host: tab.session.host }))))
       return;
     releaseAll();
     canvas.focus();
@@ -619,20 +620,20 @@
     <!-- full screen: connection bar like Windows Remote Desktop's, revealed at the top edge -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="fsbar" class:shown={pinned || barShown} data-rdp-fsbar onmouseenter={() => clearTimeout(barTimer)} onmouseleave={() => !pinned && peekBar(600)}>
-      <button class="ico" class:on={pinned} title={pinned ? "Ne plus épingler la barre" : "Épingler la barre"} aria-label="Épingler la barre" onclick={() => { pinned = !pinned; canvas.focus(); }} data-rdp-pin>
+      <button class="ico" class:on={pinned} title={pinned ? tr("Ne plus épingler la barre") : tr("Épingler la barre")} aria-label={tr("Épingler la barre")} onclick={() => { pinned = !pinned; canvas.focus(); }} data-rdp-pin>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6z" /><path d="M8 8.5V14" /></svg>
       </button>
-      <span class="fsstat" title="Images par seconde, débit réseau, codage de l'image">{statText || (desk.w ? `${desk.w}×${desk.h}` : "")}</span>
+      <span class="fsstat" title={tr("Images par seconde, débit réseau, codage de l'image")}>{statText || (desk.w ? `${desk.w}×${desk.h}` : "")}</span>
       <span class="fstitle">{tab.title}</span>
-      {#if capturing}<span class="fskeys" title={IS_WINDOWS ? "Ctrl+Alt+Fin envoie Ctrl+Alt+Suppr · Ctrl+Alt+Pause quitte le plein écran" : "Super, Alt+Tab… vont à l'ordinateur distant"}>raccourcis → distant</span>{/if}
-      <button class="ico" title="Envoyer Ctrl+Alt+Suppr" aria-label="Envoyer Ctrl+Alt+Suppr" onclick={() => { send({ t: "cad" }); canvas.focus(); }}>⌃⌥⌦</button>
-      <button class="ico" title="Réduire la fenêtre" aria-label="Réduire" onclick={minimize} data-rdp-min>
+      {#if capturing}<span class="fskeys" title={IS_WINDOWS ? tr("Ctrl+Alt+Fin envoie Ctrl+Alt+Suppr · Ctrl+Alt+Pause quitte le plein écran") : tr("Super, Alt+Tab… vont à l'ordinateur distant")}>{tr("raccourcis → distant")}</span>{/if}
+      <button class="ico" title={tr("Envoyer Ctrl+Alt+Suppr")} aria-label={tr("Envoyer Ctrl+Alt+Suppr")} onclick={() => { send({ t: "cad" }); canvas.focus(); }}>⌃⌥⌦</button>
+      <button class="ico" title={tr("Réduire la fenêtre")} aria-label={tr("Réduire")} onclick={minimize} data-rdp-min>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 12h10" /></svg>
       </button>
-      <button class="ico" title="Quitter le plein écran (Ctrl+Alt+Pause)" aria-label="Quitter le plein écran" onclick={toggleFull} data-rdp-unfull>
+      <button class="ico" title={tr("Quitter le plein écran (Ctrl+Alt+Pause)")} aria-label={tr("Quitter le plein écran")} onclick={toggleFull} data-rdp-unfull>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="8" height="8" /><path d="M5 5V3h8v8h-2" /></svg>
       </button>
-      <button class="ico close" title="Se déconnecter (la session reste ouverte sur l'ordinateur distant)" aria-label="Se déconnecter" onclick={disconnectOnly}>
+      <button class="ico close" title={tr("Se déconnecter (la session reste ouverte sur l'ordinateur distant)")} aria-label={tr("Se déconnecter")} onclick={disconnectOnly}>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8" /></svg>
       </button>
     </div>
@@ -643,20 +644,20 @@
     <Icon name="rdp" size={16} />
     <span class="title">{tab.title}</span>
     <span class="dim info" title={statText || undefined}>{desk.w ? `${desk.w}×${desk.h}` : ""}{statText ? ` · ${statText}` : ""}</span>
-    <button title="Envoyer Ctrl+Alt+Suppr" disabled={!connected} onclick={() => { send({ t: "cad" }); canvas.focus(); }}>Ctrl+Alt+Suppr</button>
-    <button title="Taper le texte du presse-papiers local dans la session" disabled={!connected} onclick={pasteText}>
-      <Icon name="copy" size={14} /> Coller le texte
+    <button title={tr("Envoyer Ctrl+Alt+Suppr")} disabled={!connected} onclick={() => { send({ t: "cad" }); canvas.focus(); }}>{tr("Ctrl+Alt+Suppr")}</button>
+    <button title={tr("Taper le texte du presse-papiers local dans la session")} disabled={!connected} onclick={pasteText}>
+      <Icon name="copy" size={14} /> {tr("Coller le texte")}
     </button>
-    <button title={full ? "Quitter le plein écran" : "Plein écran"} disabled={!connected} onclick={toggleFull}>
-      {full ? "Quitter le plein écran" : "Plein écran"}
+    <button title={full ? tr("Quitter le plein écran") : tr("Plein écran")} disabled={!connected} onclick={toggleFull}>
+      {full ? tr("Quitter le plein écran") : tr("Plein écran")}
     </button>
     {#if capturing && !full}
       <span
         class="keys"
         title={IS_WINDOWS
-          ? "La touche Windows, Alt+Tab… vont à l'ordinateur distant tant que le bureau distant a le clavier (cliquer en dehors pour les rendre à cet ordinateur). Ctrl+Alt+Fin envoie Ctrl+Alt+Suppr · Ctrl+Alt+Pause passe en plein écran"
-          : "Super, Alt+Tab… vont à l'ordinateur distant tant que le bureau distant a le clavier"}
-        data-rdp-keys-on>raccourcis → distant</span>
+          ? tr("La touche Windows, Alt+Tab… vont à l'ordinateur distant tant que le bureau distant a le clavier (cliquer en dehors pour les rendre à cet ordinateur). Ctrl+Alt+Fin envoie Ctrl+Alt+Suppr · Ctrl+Alt+Pause passe en plein écran")
+          : tr("Super, Alt+Tab… vont à l'ordinateur distant tant que le bureau distant a le clavier")}
+        data-rdp-keys-on>{tr("raccourcis → distant")}</span>
     {/if}
     {#if !connected && status}<span class="state">{status}</span>{/if}
     <div class="endwrap">
@@ -664,10 +665,10 @@
         class="end"
         data-rdp-end
         disabled={!connected || closing}
-        title="Fermer la session distante ou se déconnecter"
+        title={tr("Fermer la session distante ou se déconnecter")}
         onclick={() => (menuOpen = !menuOpen)}
       >
-        <Icon name="exit" size={14} /> {closing ? "Fermeture…" : "Fermer la session"} <span class="caret">▾</span>
+        <Icon name="exit" size={14} /> {closing ? tr("Fermeture…") : tr("Fermer la session")} <span class="caret">▾</span>
       </button>
       {#if menuOpen}
         <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -675,21 +676,21 @@
         <div class="menu" role="menu">
           {#each (knownOs === "linux" ? ["linux", "windows"] : ["windows", "linux"]) as os (os)}
             <button role="menuitem" data-logoff={os} onclick={() => logoff(os as RemoteOs)}>
-              <b>Fermer la session {os === "windows" ? "Windows" : "Linux"}</b>
-              <small>déconnecte l'utilisateur distant{knownOs === os ? " — système de cette session" : ""}</small>
+              <b>{tr("Fermer la session {os}", { os: os === "windows" ? "Windows" : "Linux" })}</b>
+              <small>{tr("déconnecte l'utilisateur distant")}{knownOs === os ? tr(" — système de cette session") : ""}</small>
             </button>
           {/each}
           <hr />
           <button role="menuitem" onclick={disconnectOnly}>
-            <b>Se déconnecter seulement</b>
-            <small>ferme l'onglet, la session reste ouverte sur le serveur</small>
+            <b>{tr("Se déconnecter seulement")}</b>
+            <small>{tr("ferme l'onglet, la session reste ouverte sur le serveur")}</small>
           </button>
         </div>
       {/if}
     </div>
   </div>
   {#if tab.connId && tab.session.extra?.rdp_monitor !== "0"}
-    <RemoteInfo connId={tab.connId} visible={active && connected} extra={connected ? `${focused ? "● clavier capturé" : "● connecté"}` : ""} />
+    <RemoteInfo connId={tab.connId} visible={active && connected} extra={connected ? (focused ? tr("● clavier capturé") : tr("● connecté")) : ""} />
   {/if}
   <div class="screen" bind:this={box} data-rdp>
     <canvas

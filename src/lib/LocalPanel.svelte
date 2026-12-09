@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Explorer of this computer, shown next to the remote files of an SFTP / FTP tab.
   import { api, asApiError, formatSize, type LocalEntry, type LocalPlace } from "./api";
   import Icon from "./Icon.svelte";
@@ -102,7 +103,7 @@
   }
 
   async function mkdir() {
-    const name = await app.askText("Nouveau dossier (poste local)", "");
+    const name = await app.askText(tr("Nouveau dossier (poste local)"), "");
     if (!name) return;
     try {
       selectOnly(await api.localMkdir(path, name));
@@ -113,7 +114,7 @@
   }
 
   async function rename(e: LocalEntry) {
-    const name = await app.askText("Renommer (poste local)", e.name);
+    const name = await app.askText(tr("Renommer (poste local)"), e.name);
     if (!name || name === e.name) return;
     try {
       selectOnly(await api.localRename(e.path, name));
@@ -126,7 +127,7 @@
   async function remove(what: LocalEntry | LocalEntry[]) {
     const items = Array.isArray(what) ? what : [what];
     if (!items.length) return;
-    if (!(await app.confirm(`Mettre ${countLabel(items.map((x) => x.name))} à la corbeille de ce poste ?`))) return;
+    if (!(await app.confirm(tr("Mettre {what} à la corbeille de ce poste ?", { what: countLabel(items.map((x) => x.name)) })))) return;
     try {
       for (const x of items) await api.localTrash(x.path);
     } catch (err) {
@@ -144,27 +145,27 @@
       const all = picked;
       const n = countLabel(all.map((x) => x.name));
       items.push(
-        { label: `Envoyer ${n} vers le serveur`, icon: "upload", action: () => onsend(all.map((x) => x.path)) },
-        { label: `Mettre ${n} à la corbeille`, icon: "trash", shortcut: "Suppr", action: () => remove(all) },
+        { label: tr("Envoyer {what} vers le serveur", { what: n }), icon: "upload", action: () => onsend(all.map((x) => x.path)) },
+        { label: tr("Mettre {what} à la corbeille", { what: n }), icon: "trash", shortcut: tr("Suppr"), action: () => remove(all) },
         { sep: true },
       );
     } else if (e) {
       items.push(
-        { label: e.kind === "dir" ? "Ouvrir" : "Ouvrir avec le programme par défaut", icon: e.kind === "dir" ? "folder" : "file", action: () => activate(e) },
-        { label: e.kind === "dir" ? "Envoyer le dossier vers le serveur" : "Envoyer vers le serveur", icon: "upload", action: () => onsend([e.path]) },
+        { label: e.kind === "dir" ? tr("Ouvrir") : tr("Ouvrir avec le programme par défaut"), icon: e.kind === "dir" ? "folder" : "file", action: () => activate(e) },
+        { label: e.kind === "dir" ? tr("Envoyer le dossier vers le serveur") : tr("Envoyer vers le serveur"), icon: "upload", action: () => onsend([e.path]) },
         { sep: true },
-        { label: "Renommer", icon: "edit", shortcut: "F2", action: () => rename(e) },
-        { label: "Mettre à la corbeille", icon: "trash", shortcut: "Suppr", action: () => remove(e) },
-        { label: "Copier le chemin", icon: "copy", action: () => clipWrite(e.path) },
-        { label: "Afficher dans l'explorateur du système", icon: "folder_open", action: () => api.localReveal(e.path).catch(() => {}) },
+        { label: tr("Renommer"), icon: "edit", shortcut: "F2", action: () => rename(e) },
+        { label: tr("Mettre à la corbeille"), icon: "trash", shortcut: "Suppr", action: () => remove(e) },
+        { label: tr("Copier le chemin"), icon: "copy", action: () => clipWrite(e.path) },
+        { label: tr("Afficher dans l'explorateur du système"), icon: "folder_open", action: () => api.localReveal(e.path).catch(() => {}) },
         { sep: true },
       );
     }
     items.push(
-      { label: "Nouveau dossier…", icon: "newfolder", action: mkdir },
-      { label: "Ouvrir ce dossier dans l'explorateur du système", icon: "folder_open", action: () => api.localOpen(path).catch(() => {}) },
-      { label: "Copier le chemin du dossier", icon: "copy", action: () => clipWrite(path) },
-      { label: "Rafraîchir", icon: "refresh", action: () => load(path, true) },
+      { label: tr("Nouveau dossier…"), icon: "newfolder", action: mkdir },
+      { label: tr("Ouvrir ce dossier dans l'explorateur du système"), icon: "folder_open", action: () => api.localOpen(path).catch(() => {}) },
+      { label: tr("Copier le chemin du dossier"), icon: "copy", action: () => clipWrite(path) },
+      { label: tr("Rafraîchir"), icon: "refresh", action: () => load(path, true) },
     );
     app.ctx = { x: ev.clientX, y: ev.clientY, items };
   }
@@ -172,31 +173,31 @@
 
 <div class="local" class:drop={dropActive} data-drop="local" data-local-panel>
   <div class="head">
-    <Icon name="shell" size={14} /><span class="title">Poste local</span>
-    {#if onclose}<button class="x" title="Masquer le volet du poste local" aria-label="Masquer le volet local" onclick={onclose}>✕</button>{/if}
+    <Icon name="shell" size={14} /><span class="title">{tr("Poste local")}</span>
+    {#if onclose}<button class="x" title={tr("Masquer le volet du poste local")} aria-label={tr("Masquer le volet local")} onclick={onclose}>✕</button>{/if}
   </div>
   <div class="toolbar">
-    <button title="Dossier parent" aria-label="Dossier parent" disabled={!parent} onclick={() => parent && load(parent)}><Icon name="up" size={16} /></button>
-    <button title="Dossier personnel" aria-label="Dossier personnel" onclick={() => load("")}><Icon name="home" size={16} /></button>
-    <button title="Rafraîchir" aria-label="Rafraîchir" onclick={() => load(path, true)}><Icon name="refresh" size={16} /></button>
-    <button title="Nouveau dossier" aria-label="Nouveau dossier" onclick={mkdir}><Icon name="newfolder" size={16} /></button>
-    <button title="Mettre la sélection à la corbeille" aria-label="Corbeille" disabled={!picked.length} onclick={() => remove(picked)}><Icon name="trash" size={16} /></button>
-    <button class="send" title="Envoyer la sélection vers le dossier distant affiché" aria-label="Envoyer vers le serveur" disabled={!picked.length} onclick={() => onsend(picked.map((x) => x.path))} data-local-send
-      ><Icon name="upload" size={16} /> Envoyer</button
+    <button title={tr("Dossier parent")} aria-label={tr("Dossier parent")} disabled={!parent} onclick={() => parent && load(parent)}><Icon name="up" size={16} /></button>
+    <button title={tr("Dossier personnel")} aria-label={tr("Dossier personnel")} onclick={() => load("")}><Icon name="home" size={16} /></button>
+    <button title={tr("Rafraîchir")} aria-label={tr("Rafraîchir")} onclick={() => load(path, true)}><Icon name="refresh" size={16} /></button>
+    <button title={tr("Nouveau dossier")} aria-label={tr("Nouveau dossier")} onclick={mkdir}><Icon name="newfolder" size={16} /></button>
+    <button title={tr("Mettre la sélection à la corbeille")} aria-label={tr("Corbeille")} disabled={!picked.length} onclick={() => remove(picked)}><Icon name="trash" size={16} /></button>
+    <button class="send" title={tr("Envoyer la sélection vers le dossier distant affiché")} aria-label={tr("Envoyer vers le serveur")} disabled={!picked.length} onclick={() => onsend(picked.map((x) => x.path))} data-local-send
+      ><Icon name="upload" size={16} /> {tr("Envoyer")}</button
     >
-    <select class="places" aria-label="Emplacements" title="Emplacements de ce poste" value="" onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; if (v) load(v); }} data-local-places>
-      <option value="" disabled selected hidden>Emplacements…</option>
+    <select class="places" aria-label={tr("Emplacements")} title={tr("Emplacements de ce poste")} value="" onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; if (v) load(v); }} data-local-places>
+      <option value="" disabled selected hidden>{tr("Emplacements…")}</option>
       {#each places as p (p.path)}<option value={p.path}>{p.label}</option>{/each}
     </select>
-    <label class="hidden-toggle" title="Afficher les fichiers cachés">
+    <label class="hidden-toggle" title={tr("Afficher les fichiers cachés")}>
       <input type="checkbox" bind:checked={showHidden} /> .*
     </label>
   </div>
   <form onsubmit={(e) => { e.preventDefault(); load(pathInput); }}>
-    <input class="path" bind:value={pathInput} spellcheck="false" aria-label="Dossier local" data-local-path />
+    <input class="path" bind:value={pathInput} spellcheck="false" aria-label={tr("Dossier local")} data-local-path />
   </form>
   {#if error}<div class="error">{error}</div>{/if}
-  <div class="cols"><span></span><span>Nom</span><span class="r">Taille</span><span class="dt">Modifié</span></div>
+  <div class="cols"><span></span><span>{tr("Nom")}</span><span class="r">{tr("Taille")}</span><span class="dt">{tr("Modifié")}</span></div>
   <div class="list" class:loading role="presentation" oncontextmenu={(ev) => menu(ev, null)}>
     {#each shown as e (e.path)}
       <div
@@ -228,11 +229,11 @@
         <span class="dt">{fmtDate(e.mtime)}</span>
       </div>
     {:else}
-      {#if !loading && !error}<p class="muted">Dossier vide</p>{/if}
+      {#if !loading && !error}<p class="muted">{tr("Dossier vide")}</p>{/if}
     {/each}
   </div>
-  {#if picked.length > 1}<div class="count" data-local-count>{picked.length} éléments sélectionnés</div>{/if}
-  <div class="hint">Ctrl / Maj + clic : sélection multiple. Glisse un fichier vers le volet distant pour l'envoyer, ou depuis le volet distant pour le télécharger ici</div>
+  {#if picked.length > 1}<div class="count" data-local-count>{tr("{n} éléments sélectionnés", { n: picked.length })}</div>{/if}
+  <div class="hint">{tr("Ctrl / Maj + clic : sélection multiple. Glisse un fichier vers le volet distant pour l'envoyer, ou depuis le volet distant pour le télécharger ici")}</div>
 </div>
 
 <style>

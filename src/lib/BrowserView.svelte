@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Browser session: a native child webview placed over the area below the address bar.
   // The remote page has no access to Orbiterm's commands (separate webview, remote origin).
   import { onMount } from "svelte";
@@ -81,16 +82,16 @@
 
 <div class="br">
   <form class="bar" onsubmit={go}>
-    <button type="button" title="Précédent" onclick={() => act("back")}><Icon name="back" size={14} /></button>
-    <button type="button" title="Suivant" onclick={() => act("forward")}><Icon name="forward" size={14} /></button>
+    <button type="button" title={tr("Précédent")} onclick={() => act("back")}><Icon name="back" size={14} /></button>
+    <button type="button" title={tr("Suivant")} onclick={() => act("forward")}><Icon name="forward" size={14} /></button>
     {#if loading}
-      <button type="button" title="Arrêter" onclick={() => act("stop")}><Icon name="close" size={12} /></button>
+      <button type="button" title={tr("Arrêter")} onclick={() => act("stop")}><Icon name="close" size={12} /></button>
     {:else}
-      <button type="button" title="Actualiser" onclick={() => act("reload")}><Icon name="refresh" size={14} /></button>
+      <button type="button" title={tr("Actualiser")} onclick={() => act("reload")}><Icon name="refresh" size={14} /></button>
     {/if}
     <input id="addr-{tab.key}" class="addr" bind:value={address} spellcheck="false" data-browser-addr />
-    <button type="submit" title="Aller">Aller</button>
-    <button type="button" title="Ouvrir dans le navigateur du système" onclick={() => openUrl(current).catch(() => {})}>
+    <button type="submit" title={tr("Aller")}>{tr("Aller")}</button>
+    <button type="button" title={tr("Ouvrir dans le navigateur du système")} onclick={() => openUrl(current).catch(() => {})}>
       <Icon name="browser" size={14} />
     </button>
   </form>
@@ -98,7 +99,7 @@
     {#if error}
       <div class="msg err">{error}</div>
     {:else if !opened}
-      <div class="msg">Chargement…</div>
+      <div class="msg">{tr("Chargement…")}</div>
     {/if}
   </div>
 </div>

@@ -553,7 +553,7 @@ fn duration(s: u64) -> String {
     match (d, h) {
         (0, 0) => format!("{m} min"),
         (0, _) => format!("{h} h {m} min"),
-        _ => format!("{d} j {h} h {m} min"),
+        _ => tr!("{d} j {h} h {m} min", "{d} d {h} h {m} min"),
     }
 }
 
@@ -628,25 +628,25 @@ pub fn render(f: &Facts, cols: u32) -> String {
     info.push(rule);
     let mut add = |label: &str, value: String| {
         if !value.trim().is_empty() {
-            info.push(format!("{accent}{label}\x1b[0m : {value}"));
+            info.push(tr!("{accent}{label}\x1b[0m : {value}", "{accent}{label}\x1b[0m: {value}"));
         }
     };
     let os = if f.arch.is_empty() { f.name.clone() } else { format!("{} {}", f.name, f.arch) };
-    add("Système", os);
-    add("Noyau", f.kernel.clone());
-    add("Allumé depuis", if f.uptime > 0 { duration(f.uptime) } else { String::new() });
-    add("Paquets", f.packages.clone());
+    add(&tr!("Système", "System"), os);
+    add(&tr!("Noyau", "Kernel"), f.kernel.clone());
+    add(&tr!("Allumé depuis", "Uptime"), if f.uptime > 0 { duration(f.uptime) } else { String::new() });
+    add(&tr!("Paquets", "Packages"), f.packages.clone());
     add("Shell", f.shell.clone());
     let cpu = match (f.cpu.is_empty(), f.cpus) {
         (true, _) => String::new(),
         (false, 0) => f.cpu.clone(),
         (false, n) => format!("{} ({n})", f.cpu),
     };
-    add("Processeur", cpu);
-    add("Mémoire", if f.mem_total > 0 { usage(f.mem_used, f.mem_total) } else { String::new() });
-    let disk = if f.id == "windows" { "Disque (C:)" } else { "Disque (/)" };
-    add(disk, if f.disk_total > 0 { usage(f.disk_used, f.disk_total) } else { String::new() });
-    add("Adresse IP", f.ip.clone());
+    add(&tr!("Processeur", "CPU"), cpu);
+    add(&tr!("Mémoire", "Memory"), if f.mem_total > 0 { usage(f.mem_used, f.mem_total) } else { String::new() });
+    let disk = if f.id == "windows" { tr!("Disque (C:)", "Disk (C:)") } else { tr!("Disque (/)", "Disk (/)") };
+    add(&disk, if f.disk_total > 0 { usage(f.disk_used, f.disk_total) } else { String::new() });
+    add(&tr!("Adresse IP", "IP address"), f.ip.clone());
     info.push(String::new());
     let mut blocks = String::new();
     for i in 0..8 {

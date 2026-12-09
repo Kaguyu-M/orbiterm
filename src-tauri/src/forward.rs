@@ -80,7 +80,7 @@ pub fn bind_addr(host: &str) -> &str {
 pub async fn bind(host: &str, port: u16) -> AppResult<TcpListener> {
     TcpListener::bind((bind_addr(host), port))
         .await
-        .map_err(|e| AppError::Conn(format!("impossible d'écouter sur {}:{port} : {e}", bind_addr(host))))
+        .map_err(|e| AppError::Conn(tr!("impossible d'écouter sur {}:{port} : {e}", "cannot listen on {}:{port}: {e}", bind_addr(host))))
 }
 
 // ---------------------------------------------------------------- SOCKS

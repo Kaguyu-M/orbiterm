@@ -38,21 +38,21 @@ fn parse_one(item: &str) -> Result<(Option<String>, String, Option<u16>), String
         return Err("rebond vide (virgule en trop ?)".into());
     }
     if item.chars().any(char::is_whitespace) {
-        return Err(format!("« {item} » : espace interdit dans un rebond (séparez les rebonds par des virgules)"));
+        return Err(tr!("« {item} » : espace interdit dans un rebond (séparez les rebonds par des virgules)", "“{item}”: no space allowed in a jump host (separate jump hosts with commas)"));
     }
     let (user, rest) = match item.rsplit_once('@') {
         Some((u, r)) if !u.is_empty() => (Some(u.to_string()), r),
         Some((_, r)) => (None, r),
         None => (None, item),
     };
-    let bad_port = |p: &str| format!("« {item} » : port « {p} » invalide");
+    let bad_port = |p: &str| tr!("« {item} » : port « {p} » invalide", "“{item}”: invalid port “{p}”");
     let (host, port) = if let Some(v6) = rest.strip_prefix('[') {
         // [2001:db8::1] or [2001:db8::1]:2222
-        let (h, after) = v6.split_once(']').ok_or_else(|| format!("« {item} » : crochet fermant manquant"))?;
+        let (h, after) = v6.split_once(']').ok_or_else(|| tr!("« {item} » : crochet fermant manquant", "“{item}”: missing closing bracket"))?;
         match after.strip_prefix(':') {
             Some(p) => (h.to_string(), Some(p.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| bad_port(p))?)),
             None if after.is_empty() => (h.to_string(), None),
-            None => return Err(format!("« {item} » : texte inattendu après l'adresse")),
+            None => return Err(tr!("« {item} » : texte inattendu après l'adresse", "“{item}”: unexpected text after the address")),
         }
     } else if rest.matches(':').count() == 1 {
         let (h, p) = rest.split_once(':').unwrap_or((rest, ""));
@@ -62,7 +62,7 @@ fn parse_one(item: &str) -> Result<(Option<String>, String, Option<u16>), String
         (rest.to_string(), None)
     };
     if host.is_empty() {
-        return Err(format!("« {item} » : nom d'hôte manquant"));
+        return Err(tr!("« {item} » : nom d'hôte manquant", "“{item}”: host name missing"));
     }
     Ok((user, host, port))
 }
@@ -75,7 +75,7 @@ pub fn parse(spec: &str, default_user: &str, default_port: u16) -> AppResult<Vec
     }
     let mut hops = Vec::new();
     for item in spec.split(',') {
-        let (user, host, port) = parse_one(item).map_err(|e| AppError::Config(format!("rebonds SSH : {e}")))?;
+        let (user, host, port) = parse_one(item).map_err(|e| AppError::Config(tr!("rebonds SSH : {e}", "SSH jump hosts: {e}")))?;
         hops.push(Hop {
             user: user.unwrap_or_else(|| default_user.to_string()),
             host,
@@ -83,7 +83,7 @@ pub fn parse(spec: &str, default_user: &str, default_port: u16) -> AppResult<Vec
         });
     }
     if hops.len() > MAX_HOPS {
-        return Err(AppError::Config(format!("rebonds SSH : {} rebonds, {MAX_HOPS} au plus", hops.len())));
+        return Err(AppError::Config(tr!("rebonds SSH : {} rebonds, {MAX_HOPS} au plus", "SSH jump hosts: {} jump hosts, {MAX_HOPS} at most", hops.len())));
     }
     Ok(hops)
 }

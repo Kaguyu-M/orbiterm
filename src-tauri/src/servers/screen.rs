@@ -82,13 +82,13 @@ mod imp {
         pub fn grab(&mut self) -> io::Result<Frame> {
             let (x, y, w, h) = virtual_screen();
             if w <= 0 || h <= 0 {
-                return Err(io::Error::other("aucun écran"));
+                return Err(io::Error::other(tr!("aucun écran", "no screen")));
             }
             let mut px = vec![0u32; (w * h) as usize];
             unsafe {
                 let src = GetDC(std::ptr::null_mut());
                 if src.is_null() {
-                    return Err(io::Error::other("écran inaccessible"));
+                    return Err(io::Error::other(tr!("écran inaccessible", "screen not accessible")));
                 }
                 let mem = CreateCompatibleDC(src);
                 let bmp = CreateCompatibleBitmap(src, w, h);
@@ -108,7 +108,7 @@ mod imp {
                 ReleaseDC(std::ptr::null_mut(), src);
                 // the secure desktop (UAC, lock screen) cannot be captured
                 if !ok || lines != h {
-                    return Err(io::Error::other("capture de l'écran impossible (écran verrouillé ou bureau sécurisé ?)"));
+                    return Err(io::Error::other(tr!("capture de l'écran impossible (écran verrouillé ou bureau sécurisé ?)", "cannot capture the screen (locked screen or secure desktop?)")));
                 }
             }
             for p in px.iter_mut() {
@@ -326,9 +326,9 @@ mod imp {
     fn connect() -> io::Result<(RustConnection, xproto::Window, u16, u16)> {
         if std::env::var_os("DISPLAY").is_none() {
             return Err(io::Error::other(if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-                "session Wayland sans X11 : le partage d'écran n'est pas pris en charge"
+                tr!("session Wayland sans X11 : le partage d'écran n'est pas pris en charge", "Wayland session without X11: screen sharing is not supported")
             } else {
-                "aucun affichage X11 (DISPLAY)"
+                tr!("aucun affichage X11 (DISPLAY)", "no X11 display (DISPLAY)")
             }));
         }
         let (c, n) = x11rb::connect(None).map_err(err)?;
@@ -365,7 +365,7 @@ mod imp {
             let px: Vec<u32> =
                 img.data.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes([p[0], p[1], p[2], 0])).collect();
             if px.len() < usize::from(w) * usize::from(h) {
-                return Err(io::Error::other("image X11 incomplète"));
+                return Err(io::Error::other(tr!("image X11 incomplète", "incomplete X11 image")));
             }
             let mut f = Frame { w: w.into(), h: h.into(), px };
             if let Ok(Ok(p)) = self.c.query_pointer(self.root).map(|r| r.reply()) {
@@ -511,7 +511,7 @@ mod imp {
     use std::io;
 
     fn unsupported() -> io::Error {
-        io::Error::new(io::ErrorKind::Unsupported, "partage d'écran non pris en charge sur ce système")
+        io::Error::new(io::ErrorKind::Unsupported, tr!("partage d'écran non pris en charge sur ce système", "screen sharing not supported on this system"))
     }
 
     pub struct Capturer;

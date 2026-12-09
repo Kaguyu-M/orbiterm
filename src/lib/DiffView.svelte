@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, tr } from "./i18n.svelte";
   // Comparison tab (like the diff tool of the original): two text files side by side with
   // the differences highlighted (editable, saved back), or two folders.
   import { onMount, untrack } from "svelte";
@@ -48,13 +49,13 @@
   const lookA = new Compartment();
   const lookB = new Compartment();
 
-  const LABEL: Record<Status, string> = {
-    same: "identique",
-    different: "différent",
-    left_only: "seulement à gauche",
-    right_only: "seulement à droite",
-    kind_mismatch: "fichier / dossier",
-  };
+  const LABEL: Record<Status, string> = $derived({
+    same: tr("identique"),
+    different: tr("différent"),
+    left_only: tr("seulement à gauche"),
+    right_only: tr("seulement à droite"),
+    kind_mismatch: tr("fichier / dossier"),
+  });
   const shown = $derived(entries.filter((e) => !hideSame || e.status !== "same"));
   const counts = $derived({
     different: entries.filter((e) => e.status === "different" && !e.dir).length,
@@ -141,10 +142,10 @@
   async function compare() {
     error = "";
     if (!left || !right) {
-      error = "Choisis les deux éléments à comparer.";
+      error = tr("Choisis les deux éléments à comparer.");
       return;
     }
-    if ((dirtyA || dirtyB) && !(await app.confirm("Abandonner les modifications non enregistrées ?"))) return;
+    if ((dirtyA || dirtyB) && !(await app.confirm(tr("Abandonner les modifications non enregistrées ?")))) return;
     busy = true;
     remember();
     try {
@@ -159,7 +160,7 @@
   }
 
   async function pick(side: "left" | "right") {
-    const p = await openDialog({ directory: mode === "dirs", multiple: false, title: side === "left" ? "Élément de gauche" : "Élément de droite" });
+    const p = await openDialog({ directory: mode === "dirs", multiple: false, title: side === "left" ? tr("Élément de gauche") : tr("Élément de droite") });
     if (!p || Array.isArray(p)) return;
     if (side === "left") left = p;
     else right = p;
@@ -210,7 +211,7 @@
   }
 
   function fmtDate(t: number | null) {
-    return t ? new Date(t * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
+    return t ? new Date(t * 1000).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : "";
   }
 
   onMount(() => {
@@ -228,17 +229,17 @@
 
 <div class="diff" data-diff={tab.key}>
   <div class="bar">
-    <div class="seg" role="radiogroup" aria-label="Type de comparaison">
-      <button class:on={mode === "files"} role="radio" aria-checked={mode === "files"} onclick={() => { mode = "files"; entries = []; }}>Fichiers</button>
-      <button class:on={mode === "dirs"} role="radio" aria-checked={mode === "dirs"} onclick={() => { mode = "dirs"; mv?.destroy(); mv = undefined; chunks = 0; }}>Dossiers</button>
+    <div class="seg" role="radiogroup" aria-label={tr("Type de comparaison")}>
+      <button class:on={mode === "files"} role="radio" aria-checked={mode === "files"} onclick={() => { mode = "files"; entries = []; }}>{tr("Fichiers")}</button>
+      <button class:on={mode === "dirs"} role="radio" aria-checked={mode === "dirs"} onclick={() => { mode = "dirs"; mv?.destroy(); mv = undefined; chunks = 0; }}>{tr("Dossiers")}</button>
     </div>
     <form class="paths" onsubmit={(e) => { e.preventDefault(); compare(); }}>
-      <input data-left bind:value={left} placeholder={mode === "files" ? "Fichier de gauche" : "Dossier de gauche"} spellcheck="false" />
-      <button type="button" title="Choisir…" onclick={() => pick("left")}><Icon name="folder" size={14} /></button>
-      <button type="button" title="Échanger gauche et droite" onclick={swap}>⇄</button>
-      <input data-right bind:value={right} placeholder={mode === "files" ? "Fichier de droite" : "Dossier de droite"} spellcheck="false" />
-      <button type="button" title="Choisir…" onclick={() => pick("right")}><Icon name="folder" size={14} /></button>
-      <button type="submit" class="primary" disabled={busy}>{busy ? "Comparaison…" : "Comparer"}</button>
+      <input data-left bind:value={left} placeholder={mode === "files" ? tr("Fichier de gauche") : tr("Dossier de gauche")} spellcheck="false" />
+      <button type="button" title={tr("Choisir…")} onclick={() => pick("left")}><Icon name="folder" size={14} /></button>
+      <button type="button" title={tr("Échanger gauche et droite")} onclick={swap}>⇄</button>
+      <input data-right bind:value={right} placeholder={mode === "files" ? tr("Fichier de droite") : tr("Dossier de droite")} spellcheck="false" />
+      <button type="button" title={tr("Choisir…")} onclick={() => pick("right")}><Icon name="folder" size={14} /></button>
+      <button type="submit" class="primary" disabled={busy}>{busy ? tr("Comparaison…") : tr("Comparer")}</button>
     </form>
   </div>
   {#if error}<div class="msg err">{error}</div>{/if}
@@ -246,33 +247,33 @@
   {#if mode === "files"}
     {#if mv || busy}
       <div class="sub">
-        <span class="count">{chunks === 0 ? "Aucune différence" : `${chunks} différence${chunks > 1 ? "s" : ""}`}</span>
-        <button title="Différence précédente" onclick={() => nav(false)} disabled={!chunks}>▲</button>
-        <button title="Différence suivante" onclick={() => nav(true)} disabled={!chunks}>▼</button>
+        <span class="count">{chunks === 0 ? tr("Aucune différence") : tr("{n} différence(s)", { n: chunks })}</span>
+        <button title={tr("Différence précédente")} onclick={() => nav(false)} disabled={!chunks}>▲</button>
+        <button title={tr("Différence suivante")} onclick={() => nav(true)} disabled={!chunks}>▼</button>
         <span class="grow"></span>
-        <button onclick={() => save("a")} disabled={!dirtyA}><Icon name="save" size={14} /> Enregistrer la gauche</button>
-        <button onclick={() => save("b")} disabled={!dirtyB}><Icon name="save" size={14} /> Enregistrer la droite</button>
+        <button onclick={() => save("a")} disabled={!dirtyA}><Icon name="save" size={14} /> {tr("Enregistrer la gauche")}</button>
+        <button onclick={() => save("b")} disabled={!dirtyB}><Icon name="save" size={14} /> {tr("Enregistrer la droite")}</button>
       </div>
     {/if}
     <div class="host" bind:this={host}>
-      {#if !mv && !busy}<p class="empty">Choisis deux fichiers texte : les lignes différentes sont surlignées, la flèche entre les deux recopie un bloc de gauche à droite.</p>{/if}
+      {#if !mv && !busy}<p class="empty">{tr("Choisis deux fichiers texte : les lignes différentes sont surlignées, la flèche entre les deux recopie un bloc de gauche à droite.")}</p>{/if}
     </div>
   {:else}
     {#if entries.length}
       <div class="sub">
-        <span class="count">{counts.different} fichier(s) différent(s), {counts.left} seulement à gauche, {counts.right} seulement à droite{truncated ? " — liste tronquée" : ""}</span>
+        <span class="count">{tr("{d} fichier(s) différent(s), {l} seulement à gauche, {r} seulement à droite", { d: counts.different, l: counts.left, r: counts.right })}{truncated ? tr(" — liste tronquée") : ""}</span>
         <span class="grow"></span>
-        <label class="chk"><input type="checkbox" bind:checked={hideSame} /> Masquer les identiques</label>
+        <label class="chk"><input type="checkbox" bind:checked={hideSame} /> {tr("Masquer les identiques")}</label>
       </div>
       <div class="table">
-        <div class="row head"><span>Chemin</span><span class="r">Gauche</span><span>État</span><span class="r">Droite</span></div>
+        <div class="row head"><span>{tr("Chemin")}</span><span class="r">{tr("Gauche")}</span><span>{tr("État")}</span><span class="r">{tr("Droite")}</span></div>
         {#each shown as e (e.path)}
           <div
             class="row {e.status}"
             class:dir={e.dir}
             role="button"
             tabindex="0"
-            title={e.status === "different" && !e.dir ? "Double-clic : comparer les deux fichiers" : ""}
+            title={e.status === "different" && !e.dir ? tr("Double-clic : comparer les deux fichiers") : ""}
             ondblclick={() => openPair(e)}
             onkeydown={(k) => k.key === "Enter" && openPair(e)}
           >
@@ -282,11 +283,11 @@
             <span class="r" title={fmtDate(e.right_mtime)}>{e.right_size !== null ? formatSize(e.right_size) : e.right_mtime !== null ? "dossier" : "—"}</span>
           </div>
         {:else}
-          <p class="empty">Les deux dossiers sont identiques.</p>
+          <p class="empty">{tr("Les deux dossiers sont identiques.")}</p>
         {/each}
       </div>
     {:else}
-      <div class="host"><p class="empty">Choisis deux dossiers : les fichiers différents ou présents d’un seul côté sont listés (double-clic pour comparer deux fichiers).</p></div>
+      <div class="host"><p class="empty">{tr("Choisis deux dossiers : les fichiers différents ou présents d’un seul côté sont listés (double-clic pour comparer deux fichiers).")}</p></div>
     {/if}
   {/if}
 </div>

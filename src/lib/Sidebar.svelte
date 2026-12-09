@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import SessionTree from "./SessionTree.svelte";
   import SftpPanel from "./SftpPanel.svelte";
@@ -8,9 +9,9 @@
   let quick = $state("");
 
   const sideTabs: Array<{ id: SideTab; label: string; icon: string }> = $derived([
-    { id: "sessions", label: "Sessions", icon: "star" },
-    { id: "tools", label: "Outils", icon: "tools" },
-    { id: "macros", label: "Macros", icon: "macro" },
+    { id: "sessions", label: tr("Sessions"), icon: "star" },
+    { id: "tools", label: tr("Outils"), icon: "tools" },
+    { id: "macros", label: tr("Macros"), icon: "macro" },
     ...(app.hasSftp ? [{ id: "sftp" as const, label: "Sftp", icon: "sftp" }] : []),
   ]);
 
@@ -38,7 +39,7 @@
   type Tool = { label: string; icon: string; action?: () => void; title?: string };
   const tools: Array<{ group: string; items: Tool[] }> = $derived([
     {
-      group: "Terminaux locaux",
+      group: tr("Terminaux locaux"),
       items: app.shells.map((sh) => ({
         label: sh.label,
         icon: sh.id.startsWith("wsl:") ? "wsl" : "shell",
@@ -47,13 +48,13 @@
       })),
     },
     {
-      group: "Réseau",
+      group: tr("Réseau"),
       items: [
-        { label: "Scanner de ports", icon: "scan", action: () => (app.netTool = "scan") },
-        { label: "Ports ouverts / connexions", icon: "ports", action: () => (app.netTool = "ports") },
-        { label: "Wake-on-LAN", icon: "wol", action: () => (app.netTool = "wol") },
+        { label: tr("Scanner de ports"), icon: "scan", action: () => (app.netTool = "scan") },
+        { label: tr("Ports ouverts / connexions"), icon: "ports", action: () => (app.netTool = "ports") },
+        { label: tr("Wake-on-LAN"), icon: "wol", action: () => (app.netTool = "wol") },
         {
-          label: "Gestionnaire de tunnels SSH",
+          label: tr("Gestionnaire de tunnels SSH"),
           icon: "tunnel",
           action: () => {
             app.refreshTunnels();
@@ -61,36 +62,36 @@
           },
         },
         {
-          label: app.xserver?.running ? "Arrêter le serveur X" : "Démarrer le serveur X",
+          label: app.xserver?.running ? tr("Arrêter le serveur X") : tr("Démarrer le serveur X"),
           icon: app.xserver?.running ? "xserver" : "xserver_off",
           action: () => app.toggleX(),
         },
       ],
     },
     {
-      group: "Serveurs intégrés",
+      group: tr("Serveurs intégrés"),
       items: [
         ...(
           [
-            ["http", "Serveur HTTP", "web"],
-            ["tftp", "Serveur TFTP", "network"],
-            ["ftp", "Serveur FTP", "ftp"],
-            ["ssh", "Serveur SSH/SFTP", "ssh"],
-            ["telnet", "Serveur Telnet", "telnet"],
-            ["iperf", "Serveur Iperf", "scan"],
-            ["vnc", "Serveur VNC", "vnc"],
+            ["http", tr("Serveur HTTP"), "web"],
+            ["tftp", tr("Serveur TFTP"), "network"],
+            ["ftp", tr("Serveur FTP"), "ftp"],
+            ["ssh", tr("Serveur SSH/SFTP"), "ssh"],
+            ["telnet", tr("Serveur Telnet"), "telnet"],
+            ["iperf", tr("Serveur Iperf"), "scan"],
+            ["vnc", tr("Serveur VNC"), "vnc"],
           ] as const
         ).map(([k, l, icon]) => {
           const s = app.servers.find((x) => x.config.kind === k);
-          return { label: s?.running ? `${l} (actif, port ${s.port})` : l, icon, action: () => app.openServers(k) };
+          return { label: s?.running ? tr("{name} (actif, port {port})", { name: l, port: s.port }) : l, icon, action: () => app.openServers(k) };
         }),
       ],
     },
     {
       group: "Orbiterm",
       items: [
-        { label: "Importer des sessions…", icon: "download", action: () => (app.showImport = true) },
-        { label: "Configuration…", icon: "settings", action: () => (app.showSettings = true) },
+        { label: tr("Importer des sessions…"), icon: "download", action: () => (app.showImport = true) },
+        { label: tr("Configuration…"), icon: "settings", action: () => (app.showSettings = true) },
       ],
     },
   ]);
@@ -118,14 +119,14 @@
       <div class="body" class:hide={app.sideTab !== "sessions"}>
         <form class="quick" onsubmit={doQuick}>
           <Icon name="search" size={15} />
-          <input bind:value={quick} placeholder="Connexion rapide…" spellcheck="false" aria-label="Connexion rapide" data-quick />
+          <input bind:value={quick} placeholder={tr("Connexion rapide…")} spellcheck="false" aria-label={tr("Connexion rapide")} data-quick />
         </form>
         <div class="minibar">
-          <button title="Nouvelle session" onclick={() => app.newSession()}><Icon name="session" size={16} /></button>
-          <button title="Nouveau dossier" onclick={() => app.newFolder("")}><Icon name="newfolder" size={16} /></button>
-          <button title="Terminal local" onclick={() => app.startLocalTerminal()}><Icon name="terminal" size={16} /></button>
-          <button title="Recharger la liste" onclick={() => app.reload()}><Icon name="refresh" size={16} /></button>
-          <input class="filter" bind:value={filter} placeholder="Filtrer" aria-label="Filtrer les sessions" />
+          <button title={tr("Nouvelle session")} onclick={() => app.newSession()}><Icon name="session" size={16} /></button>
+          <button title={tr("Nouveau dossier")} onclick={() => app.newFolder("")}><Icon name="newfolder" size={16} /></button>
+          <button title={tr("Terminal local")} onclick={() => app.startLocalTerminal()}><Icon name="terminal" size={16} /></button>
+          <button title={tr("Recharger la liste")} onclick={() => app.reload()}><Icon name="refresh" size={16} /></button>
+          <input class="filter" bind:value={filter} placeholder={tr("Filtrer")} aria-label={tr("Filtrer les sessions")} />
         </div>
         <div class="scroll"><SessionTree {filter} /></div>
       </div>
@@ -138,7 +139,7 @@
               <button
                 class="tool"
                 disabled={!it.action}
-                title={it.action ? (it.title ?? it.label) : `${it.label} — prochaine étape`}
+                title={it.action ? (it.title ?? it.label) : tr("{name} — prochaine étape", { name: it.label })}
                 onclick={it.action}
               >
                 <Icon name={it.icon} size={18} />
@@ -152,30 +153,29 @@
       <div class="body" class:hide={app.sideTab !== "macros"}>
         <div class="minibar">
           {#if app.recording}
-            <button class="rec on" title="Arrêter l'enregistrement" data-macro-stop onclick={() => app.stopRecording()}>
-              <Icon name="stop" size={16} /> <span>Arrêter</span>
+            <button class="rec on" title={tr("Arrêter l'enregistrement")} data-macro-stop onclick={() => app.stopRecording()}>
+              <Icon name="stop" size={16} /> <span>{tr("Arrêter")}</span>
             </button>
-            <span class="recinfo">● {app.recording.steps.length} frappe(s)</span>
+            <span class="recinfo">● {tr("{n} frappe(s)", { n: app.recording.steps.length })}</span>
           {:else}
-            <button class="rec" title="Enregistrer les frappes du terminal actif" data-macro-record onclick={() => app.startRecording()}>
-              <Icon name="record" size={16} /> <span>Enregistrer</span>
+            <button class="rec" title={tr("Enregistrer les frappes du terminal actif")} data-macro-record onclick={() => app.startRecording()}>
+              <Icon name="record" size={16} /> <span>{tr("Enregistrer")}</span>
             </button>
           {/if}
         </div>
         <div class="scroll">
           {#each app.store.macros as m (m.id)}
             <div class="macro" data-macro={m.name}>
-              <button class="play" title="Rejouer {app.multiExec ? 'dans les terminaux MultiExec' : 'dans le terminal actif'}" aria-label="Rejouer" disabled={app.playing} onclick={() => app.playMacro(m)}>
+              <button class="play" title={app.multiExec ? tr("Rejouer dans les terminaux MultiExec") : tr("Rejouer dans le terminal actif")} aria-label={tr("Rejouer")} disabled={app.playing} onclick={() => app.playMacro(m)}>
                 <Icon name="play" size={14} />
               </button>
-              <span class="mname" title="{m.steps.length} étape(s)">{m.name}</span>
-              <button class="mini" title="Renommer" aria-label="Renommer" onclick={() => app.renameMacro(m)}><Icon name="edit" size={13} /></button>
-              <button class="mini" title="Supprimer" aria-label="Supprimer" onclick={() => app.deleteMacro(m)}><Icon name="trash" size={13} /></button>
+              <span class="mname" title={tr("{n} étape(s)", { n: m.steps.length })}>{m.name}</span>
+              <button class="mini" title={tr("Renommer")} aria-label={tr("Renommer")} onclick={() => app.renameMacro(m)}><Icon name="edit" size={13} /></button>
+              <button class="mini" title={tr("Supprimer")} aria-label={tr("Supprimer")} onclick={() => app.deleteMacro(m)}><Icon name="trash" size={13} /></button>
             </div>
           {:else}
             <p class="muted pad">
-              Aucune macro. Clique sur « Enregistrer », tape tes commandes dans le terminal actif, puis « Arrêter ». La macro
-              pourra être rejouée dans le terminal actif, ou dans tous les terminaux en mode MultiExec.
+              {tr("Aucune macro. Clique sur « Enregistrer », tape tes commandes dans le terminal actif, puis « Arrêter ». La macro pourra être rejouée dans le terminal actif, ou dans tous les terminaux en mode MultiExec.")}
             </p>
           {/each}
         </div>

@@ -224,28 +224,28 @@ impl russh_sftp::server::Handler for SftpServer {
     async fn mkdir(&mut self, id: u32, path: String, _a: FileAttributes) -> Result<Status, Self::Error> {
         self.check_write()?;
         std::fs::create_dir(self.real(&path)).map_err(io_err)?;
-        self.note(format!("nouveau dossier {}", virt(&path)));
+        self.note(tr!("nouveau dossier {}", "new folder {}", virt(&path)));
         Ok(ok(id))
     }
 
     async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
         self.check_write()?;
         std::fs::remove_dir(self.real(&path)).map_err(io_err)?;
-        self.note(format!("dossier supprimé {}", virt(&path)));
+        self.note(tr!("dossier supprimé {}", "folder deleted {}", virt(&path)));
         Ok(ok(id))
     }
 
     async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
         self.check_write()?;
         std::fs::remove_file(self.real(&filename)).map_err(io_err)?;
-        self.note(format!("fichier supprimé {}", virt(&filename)));
+        self.note(tr!("fichier supprimé {}", "file deleted {}", virt(&filename)));
         Ok(ok(id))
     }
 
     async fn rename(&mut self, id: u32, oldpath: String, newpath: String) -> Result<Status, Self::Error> {
         self.check_write()?;
         std::fs::rename(self.real(&oldpath), self.real(&newpath)).map_err(io_err)?;
-        self.note(format!("renommé {} → {}", virt(&oldpath), virt(&newpath)));
+        self.note(tr!("renommé {} → {}", "renamed {} → {}", virt(&oldpath), virt(&newpath)));
         Ok(ok(id))
     }
 

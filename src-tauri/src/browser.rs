@@ -29,7 +29,7 @@ pub fn normalize_url(input: &str) -> AppResult<Url> {
     } else {
         format!("https://{s}")
     };
-    Url::parse(&with_scheme).map_err(|e| AppError::Config(format!("adresse invalide « {s} » : {e}")))
+    Url::parse(&with_scheme).map_err(|e| AppError::Config(tr!("adresse invalide « {s} » : {e}", "invalid address “{s}”: {e}")))
 }
 
 fn webview(app: &AppHandle, label: &str) -> AppResult<tauri::Webview> {
@@ -91,7 +91,7 @@ pub async fn browser_action(app: AppHandle, label: String, action: String) -> Ap
         "forward" => "history.forward()",
         "reload" => "location.reload()",
         "stop" => "window.stop()",
-        other => return Err(AppError::Config(format!("action inconnue : {other}"))),
+        other => return Err(AppError::Config(tr!("action inconnue : {other}", "unknown action: {other}"))),
     };
     webview(&app, &label)?.eval(js).map_err(terr)
 }

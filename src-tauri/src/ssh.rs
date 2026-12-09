@@ -469,13 +469,13 @@ async fn open_transport(
     };
     // Reaching the server and the key exchange each get a short deadline; the time the
     // user spends on the host-key question is not counted.
-    let unreachable = || AppError::Conn(format!("{host}:{port} ne répond pas"));
+    let unreachable = || AppError::Conn(tr!("{host}:{port} ne répond pas", "{host}:{port} does not answer"));
     let res = match via {
         None => {
             let tcp = tokio::time::timeout(REACH_TIMEOUT, tokio::net::TcpStream::connect((host, port)))
                 .await
                 .map_err(|_| unreachable())?
-                .map_err(|e| AppError::Conn(format!("{host}:{port} : {e}")))?;
+                .map_err(|e| AppError::Conn(tr!("{host}:{port} : {e}", "{host}:{port}: {e}")))?;
             let _ = tcp.set_nodelay(true);
             *waiting.since.lock().unwrap_or_else(|e| e.into_inner()) = std::time::Instant::now();
             idle_deadline(client::connect_stream(config, tcp, handler), &waiting, HANDSHAKE_IDLE).await
@@ -483,14 +483,14 @@ async fn open_transport(
         Some(jump) => {
             let ch = tokio::time::timeout(REACH_TIMEOUT, jump.channel_open_direct_tcpip(host, port as u32, "127.0.0.1", 0))
                 .await
-                .map_err(|_| AppError::Conn(format!("le rebond SSH ne joint pas {host}:{port} (délai dépassé)")))?
-                .map_err(|e| AppError::Conn(format!("le rebond SSH n'a pas pu joindre {host}:{port} : {e}")))?;
+                .map_err(|_| AppError::Conn(tr!("le rebond SSH ne joint pas {host}:{port} (délai dépassé)", "the SSH jump host cannot reach {host}:{port} (timed out)")))?
+                .map_err(|e| AppError::Conn(tr!("le rebond SSH n'a pas pu joindre {host}:{port} : {e}", "the SSH jump host could not reach {host}:{port}: {e}")))?;
             *waiting.since.lock().unwrap_or_else(|e| e.into_inner()) = std::time::Instant::now();
             idle_deadline(client::connect_stream(config, ch.into_stream(), handler), &waiting, HANDSHAKE_IDLE).await
         }
     };
     match res {
-        None => Err(AppError::Conn(format!("{host}:{port} : le serveur SSH ne termine pas l'échange de clés"))),
+        None => Err(AppError::Conn(tr!("{host}:{port} : le serveur SSH ne termine pas l'échange de clés", "{host}:{port}: the SSH server does not finish the key exchange"))),
         Some(Err(e)) => {
             if rejected.load(std::sync::atomic::Ordering::SeqCst) {
                 Err(AppError::HostKeyRejected)
@@ -574,7 +574,7 @@ impl SshConnection {
             .await
             .map_err(|e| match e {
                 // say which rebound of a chain cannot be reached
-                AppError::Conn(m) if i > 0 => AppError::Conn(format!("rebond n° {} : {m}", i + 1)),
+                AppError::Conn(m) if i > 0 => AppError::Conn(tr!("rebond n° {} : {m}", "jump host {}: {m}", i + 1)),
                 e => e,
             })?;
             match authenticate(&mut jh, &j.host, &j.username, j.credentials, p.agent, p.auth_prompter.clone()).await {
@@ -582,8 +582,9 @@ impl SshConnection {
                 Err(AppError::AuthFailed) => return Err(AppError::hop_auth_failed(i)),
                 Err(AppError::NeedPassword) => return Err(AppError::need_hop_password(i)),
                 Err(AppError::NeedPassphrase) => {
-                    return Err(AppError::Config(format!(
+                    return Err(AppError::Config(tr!(
                         "la clé du rebond SSH {} est protégée par une passphrase : chargez-la dans l'agent SSH",
+                        "the key of the SSH jump host {} is protected by a passphrase: load it into the SSH agent",
                         j.host
                     )));
                 }
@@ -683,8 +684,8 @@ impl SshConnection {
                     }
                     on_close(match exit {
                         // the remote shell ended by itself (exit, logout)
-                        Some(code) => ended(format!("Session terminée (code {code})")),
-                        None => lost("Connexion fermée"),
+                        Some(code) => ended(tr!("Session terminée (code {code})", "Session ended (code {code})")),
+                        None => lost(tr!("Connexion fermée", "Connection closed")),
                     });
                 });
                 Some(writer)
@@ -726,7 +727,7 @@ impl SshConnection {
     pub async fn sftp(&self) -> AppResult<Arc<SftpSession>> {
         self.sftp_opt()
             .await?
-            .ok_or_else(|| AppError::Unsupported("le serveur ne propose pas SFTP (seul SCP est disponible)".into()))
+            .ok_or_else(|| AppError::Unsupported(tr!("le serveur ne propose pas SFTP (seul SCP est disponible)", "the server does not offer SFTP (only SCP is available)")))
     }
 
     /// SFTP session, or None when the server has no SFTP subsystem (remembered).
@@ -795,7 +796,7 @@ impl SshConnection {
         let port = match f.kind {
             ForwardKind::Local | ForwardKind::Dynamic => {
                 if f.kind == ForwardKind::Local && (f.dest_host.trim().is_empty() || f.dest_port == 0) {
-                    return Err(AppError::Config("destination du tunnel manquante".into()));
+                    return Err(AppError::Config(tr!("destination du tunnel manquante", "tunnel destination missing")));
                 }
                 let listener = forward::bind(&f.bind_host, f.bind_port).await?;
                 let port = listener.local_addr().map(|a| a.port()).unwrap_or(f.bind_port);
@@ -810,14 +811,14 @@ impl SshConnection {
             }
             ForwardKind::Remote => {
                 if f.dest_host.trim().is_empty() || f.dest_port == 0 {
-                    return Err(AppError::Config("destination du tunnel manquante".into()));
+                    return Err(AppError::Config(tr!("destination du tunnel manquante", "tunnel destination missing")));
                 }
                 let bind = if f.bind_host.trim().is_empty() { "localhost" } else { f.bind_host.trim() };
                 let got = self
                     .handle
                     .tcpip_forward(bind, f.bind_port as u32)
                     .await
-                    .map_err(|e| AppError::Conn(format!("le serveur refuse d'écouter sur {bind}:{} : {e}", f.bind_port)))?;
+                    .map_err(|e| AppError::Conn(tr!("le serveur refuse d'écouter sur {bind}:{} : {e}", "the server refuses to listen on {bind}:{}: {e}", f.bind_port)))?;
                 let port = if f.bind_port == 0 { got } else { f.bind_port as u32 };
                 self.shared.remote.lock().unwrap().insert(port, (f.dest_host.trim().to_string(), f.dest_port));
                 port as u16
@@ -869,7 +870,7 @@ async fn authenticate(
     let ask = Asker { prompter, host, user, waiting: &waiting };
     idle_deadline(authenticate_inner(handle, user, creds, agent, &ask), &waiting, AUTH_TIMEOUT)
         .await
-        .ok_or_else(|| AppError::Conn("le serveur SSH ne répond plus pendant l'authentification".into()))?
+        .ok_or_else(|| AppError::Conn(tr!("le serveur SSH ne répond plus pendant l'authentification", "the SSH server stopped answering during authentication")))?
 }
 
 async fn authenticate_inner(
@@ -911,7 +912,7 @@ async fn authenticate_inner(
                     if passphrase.is_none() && e.to_string().to_lowercase().contains("encrypt") {
                         return Err(AppError::NeedPassphrase);
                     }
-                    return Err(AppError::Ssh(format!("clé {} : {}", path.display(), e.to_string().trim_start_matches("Configuration : "))));
+                    return Err(AppError::Ssh(tr!("clé {} : {}", "key {}: {}", path.display(), e.to_string().trim_start_matches("Configuration : ").trim_start_matches("Configuration: "))));
                 }
             };
             let cert = certificate_for(cert.as_deref(), &path, &key)?;
@@ -934,16 +935,16 @@ pub fn certificate_for(explicit: Option<&Path>, key_path: &Path, key: &PrivateKe
         }
     };
     let text = std::fs::read_to_string(&path)
-        .map_err(|e| AppError::Config(format!("certificat {} : {e}", path.display())))?;
+        .map_err(|e| AppError::Config(tr!("certificat {} : {e}", "certificate {}: {e}", path.display())))?;
     let cert = Certificate::from_openssh(text.trim())
-        .map_err(|e| AppError::Config(format!("certificat {} : {e}", path.display())))?;
+        .map_err(|e| AppError::Config(tr!("certificat {} : {e}", "certificate {}: {e}", path.display())))?;
     if cert.public_key() != key.public_key().key_data() {
         if explicit.is_none() {
             // a stale -cert.pub left next to a regenerated key: ignored, as ssh does
             log::warn!("certificat {} : ne correspond pas à la clé, ignoré", path.display());
             return Ok(None);
         }
-        return Err(AppError::Config(format!("le certificat {} ne correspond pas à la clé privée", path.display())));
+        return Err(AppError::Config(tr!("le certificat {} ne correspond pas à la clé privée", "the certificate {} does not match the private key", path.display())));
     }
     Ok(Some(cert))
 }
@@ -968,10 +969,10 @@ pub fn certificate_problem(cert: &Certificate) -> Option<String> {
             .unwrap_or_default()
     };
     if now < cert.valid_after() {
-        return Some(format!("le certificat SSH n'est valable qu'à partir du {}", date(cert.valid_after())));
+        return Some(tr!("le certificat SSH n'est valable qu'à partir du {}", "the SSH certificate is only valid from {}", date(cert.valid_after())));
     }
     if now >= cert.valid_before() {
-        return Some(format!("le certificat SSH a expiré le {}", date(cert.valid_before())));
+        return Some(tr!("le certificat SSH a expiré le {}", "the SSH certificate expired on {}", date(cert.valid_before())));
     }
     None
 }
@@ -1062,7 +1063,7 @@ async fn key_auth(
         AuthResult::Success => Ok(()),
         AuthResult::Failure { remaining_methods, partial_success: true } => second_factor(handle, user, &remaining_methods, None, ask).await,
         AuthResult::Failure { .. } => Err(match cert_problem {
-            Some(m) => AppError::Ssh(format!("authentification refusée : {m}")),
+            Some(m) => AppError::Ssh(tr!("authentification refusée : {m}", "authentication refused: {m}")),
             None => AppError::AuthFailed,
         }),
     }
@@ -1087,7 +1088,7 @@ async fn second_factor(
         return Ok(());
     }
     let names: Vec<&str> = remaining.iter().map(<&str>::from).collect();
-    Err(AppError::Ssh(format!("le serveur exige une seconde méthode d'authentification non prise en charge ({})", names.join(", "))))
+    Err(AppError::Ssh(tr!("le serveur exige une seconde méthode d'authentification non prise en charge ({})", "the server requires a second authentication method that is not supported ({})", names.join(", "))))
 }
 
 /// A hidden prompt asking for the account password (answered with the saved one).
@@ -1164,7 +1165,7 @@ async fn keyboard_interactive(
             ask.waiting.asking.store(false, std::sync::atomic::Ordering::SeqCst);
             match answer {
                 Some(a) => a.into_iter(),
-                None => return Err(AppError::Conn("authentification annulée".into())),
+                None => return Err(AppError::Conn(tr!("authentification annulée", "authentication cancelled"))),
             }
         };
         let answers = auto.into_iter().map(|a| a.unwrap_or_else(|| typed.next().unwrap_or_default())).collect();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import type { Snippet } from "svelte";
 
   let {
@@ -28,7 +29,7 @@
   <div class="modal" role="dialog" aria-modal="true" aria-label={title} style:width>
     <header>
       <span>{title}</span>
-      {#if onclose}<button class="close" aria-label="Fermer" onclick={onclose}>✕</button>{/if}
+      {#if onclose}<button class="close" aria-label={tr("Fermer")} onclick={onclose}>✕</button>{/if}
     </header>
     <div class="body">{@render children()}</div>
     <footer style:justify-content={align}>{@render actions()}</footer>

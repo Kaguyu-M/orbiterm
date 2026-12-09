@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Bar above remote terminals (SSH, Telnet…), like the one of RDP desktops:
   // copy / paste, clear, separate SFTP session, full screen, close the session.
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -29,7 +30,7 @@
 
   async function closeSession() {
     const what = protocol(tab.session.kind).label;
-    if (!(await app.confirm(`Fermer la session ${what} « ${tab.title} » ? La connexion au serveur sera coupée.`))) return;
+    if (!(await app.confirm(tr("Fermer la session {kind} « {name} » ? La connexion au serveur sera coupée.", { kind: what, name: tab.title })))) return;
     await app.closeTab(tab);
   }
 </script>
@@ -37,20 +38,20 @@
 <div class="tbar" data-termbar>
   <Icon name={protocol(tab.session.kind).icon} size={16} />
   <span class="title">{tab.title}</span>
-  <span class="st" class:ok={open}>{open ? "● connecté" : tab.state === "connecting" ? "connexion…" : "○ terminé"}</span>
-  <button title="Copier la sélection (Ctrl+Maj+C)" onclick={() => run((c) => c.copy())}><Icon name="copy" size={14} /> Copier</button>
-  <button title="Coller le presse-papiers (Ctrl+Maj+V, Maj+Inser, clic droit)" disabled={!open} onclick={() => run((c) => c.paste())}>
-    <Icon name="download" size={14} /> Coller
+  <span class="st" class:ok={open}>{open ? tr("● connecté") : tab.state === "connecting" ? tr("connexion…") : tr("○ terminé")}</span>
+  <button title={tr("Copier la sélection (Ctrl+Maj+C)")} onclick={() => run((c) => c.copy())}><Icon name="copy" size={14} /> {tr("Copier")}</button>
+  <button title={tr("Coller le presse-papiers (Ctrl+Maj+V, Maj+Inser, clic droit)")} disabled={!open} onclick={() => run((c) => c.paste())}>
+    <Icon name="download" size={14} /> {tr("Coller")}
   </button>
-  <button title="Effacer l'écran et l'historique du terminal" onclick={() => run((c) => c.clear())}><Icon name="trash" size={14} /> Effacer</button>
+  <button title={tr("Effacer l'écran et l'historique du terminal")} onclick={() => run((c) => c.clear())}><Icon name="trash" size={14} /> {tr("Effacer")}</button>
   {#if tab.session.kind === "ssh"}
-    <button title="Ouvrir ce serveur dans une session SFTP séparée (enregistrée, mot de passe mémorisé)" onclick={() => app.openSeparateSftp(tab)}>
-      <Icon name="sftp" size={14} /> Session SFTP
+    <button title={tr("Ouvrir ce serveur dans une session SFTP séparée (enregistrée, mot de passe mémorisé)")} onclick={() => app.openSeparateSftp(tab)}>
+      <Icon name="sftp" size={14} /> {tr("Session SFTP")}
     </button>
   {/if}
-  <button title={full ? "Quitter le plein écran (F11)" : "Plein écran (F11)"} onclick={toggleFull}>{full ? "Quitter le plein écran" : "Plein écran"}</button>
-  <button class="end" data-term-end disabled={!open} title="Fermer la session distante et l'onglet" onclick={closeSession}>
-    <Icon name="exit" size={14} /> Fermer la session
+  <button title={full ? tr("Quitter le plein écran (F11)") : tr("Plein écran (F11)")} onclick={toggleFull}>{full ? tr("Quitter le plein écran") : tr("Plein écran")}</button>
+  <button class="end" data-term-end disabled={!open} title={tr("Fermer la session distante et l'onglet")} onclick={closeSession}>
+    <Icon name="exit" size={14} /> {tr("Fermer la session")}
   </button>
 </div>
 

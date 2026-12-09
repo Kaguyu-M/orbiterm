@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import Modal from "./Modal.svelte";
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte";
@@ -38,7 +39,7 @@
     error = "";
     try {
       await api.wolSend(target.mac, target.broadcast, target.port);
-      msg = `Paquet magique envoyé à ${target.name || target.mac} (${target.broadcast || "255.255.255.255"}:${target.port}).`;
+      msg = tr("Paquet magique envoyé à {name} ({addr}).", { name: target.name || target.mac, addr: `${target.broadcast || "255.255.255.255"}:${target.port}` });
       // remember the machine (most recent first)
       saved = [target, ...saved.filter((s) => s.mac.toLowerCase() !== target.mac.toLowerCase())].slice(0, 20);
       persist();
@@ -59,17 +60,17 @@
   }
 </script>
 
-<Modal title="Wake-on-LAN" onclose={() => (app.netTool = null)} width="560px">
-  <p class="muted">Réveille une machine éteinte du réseau local en lui envoyant le « paquet magique ». Sa carte réseau doit avoir le réveil activé (BIOS/UEFI).</p>
+<Modal title={tr("Wake-on-LAN")} onclose={() => (app.netTool = null)} width="560px">
+  <p class="muted">{tr("Réveille une machine éteinte du réseau local en lui envoyant le « paquet magique ». Sa carte réseau doit avoir le réveil activé (BIOS/UEFI).")}</p>
   <div class="form">
-    <label for="w-n">Nom (facultatif)</label>
-    <input id="w-n" bind:value={name} placeholder="PC du bureau" />
-    <label for="w-m">Adresse MAC</label>
+    <label for="w-n">{tr("Nom (facultatif)")}</label>
+    <input id="w-n" bind:value={name} placeholder={tr("PC du bureau")} />
+    <label for="w-m">{tr("Adresse MAC")}</label>
     <input id="w-m" bind:value={mac} placeholder="00:11:22:33:44:55" spellcheck="false" class:bad={mac.trim() !== "" && !valid} />
-    <label for="w-b">Diffusion</label>
+    <label for="w-b">{tr("Diffusion")}</label>
     <span class="row">
       <input id="w-b" bind:value={broadcast} spellcheck="false" />
-      <label for="w-p">Port</label>
+      <label for="w-p">{tr("Port")}</label>
       <input id="w-p" class="port" type="number" min="1" max="65535" bind:value={port} />
     </span>
   </div>
@@ -77,23 +78,23 @@
   {#if error}<p class="error">{error}</p>{/if}
 
   {#if saved.length}
-    <div class="lt">Machines récentes</div>
+    <div class="lt">{tr("Machines récentes")}</div>
     <div class="list">
       {#each saved as t (t.mac)}
         <div class="it">
-          <button class="link" onclick={() => use(t)} title="Remplir le formulaire">
-            <b>{t.name || "(sans nom)"}</b> <span class="mono">{t.mac}</span>
+          <button class="link" onclick={() => use(t)} title={tr("Remplir le formulaire")}>
+            <b>{t.name || tr("(sans nom)")}</b> <span class="mono">{t.mac}</span>
           </button>
-          <button class="small" onclick={() => send(t)} title="Réveiller"><Icon name="wol" size={14} /> Réveiller</button>
-          <button class="small" onclick={() => forget(t)} title="Oublier" aria-label="Oublier"><Icon name="trash" size={14} /></button>
+          <button class="small" onclick={() => send(t)} title={tr("Réveiller")}><Icon name="wol" size={14} /> {tr("Réveiller")}</button>
+          <button class="small" onclick={() => forget(t)} title={tr("Oublier")} aria-label={tr("Oublier")}><Icon name="trash" size={14} /></button>
         </div>
       {/each}
     </div>
   {/if}
 
   {#snippet actions()}
-    <button class="primary dlg" disabled={!valid} onclick={() => send()} data-wol-send><Icon name="wol" size={16} /> Réveiller</button>
-    <button class="dlg" onclick={() => (app.netTool = null)}>Fermer</button>
+    <button class="primary dlg" disabled={!valid} onclick={() => send()} data-wol-send><Icon name="wol" size={16} /> {tr("Réveiller")}</button>
+    <button class="dlg" onclick={() => (app.netTool = null)}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

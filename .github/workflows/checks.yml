@@ -105,6 +105,9 @@ jobs:
       - name: Contrôle Svelte / TypeScript
         run: npm run check
 
+      - name: Traductions de l'interface
+        run: npm run i18n
+
       # the Rust crate embeds the built front end: build it first
       - run: npm run build
 

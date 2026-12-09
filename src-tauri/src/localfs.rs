@@ -62,7 +62,7 @@ fn is_hidden(name: &str, _md: &std::fs::Metadata) -> bool {
 pub fn list(path: &str) -> AppResult<LocalListing> {
     let dir = if path.trim().is_empty() { home_dir() } else { PathBuf::from(path.trim()) };
     if !dir.is_absolute() {
-        return Err(AppError::InvalidPath(format!("{} : chemin absolu attendu", dir.display())));
+        return Err(AppError::InvalidPath(tr!("{} : chemin absolu attendu", "{}: absolute path expected", dir.display())));
     }
     let mut entries = Vec::new();
     for item in std::fs::read_dir(&dir).map_err(|e| AppError::InvalidPath(format!("{} : {e}", dir.display())))? {
@@ -97,14 +97,14 @@ pub fn list(path: &str) -> AppResult<LocalListing> {
 /// Shortcuts: home, usual folders that exist, then the drives (Windows) or mount points (Linux).
 pub fn places() -> Vec<LocalPlace> {
     let home = home_dir();
-    let mut out = vec![LocalPlace { label: "Dossier personnel".into(), path: text(&home), kind: "home".into() }];
+    let mut out = vec![LocalPlace { label: tr!("Dossier personnel", "Home folder"), path: text(&home), kind: "home".into() }];
     for (label, names) in [
-        ("Bureau", &["Desktop", "Bureau"][..]),
-        ("Documents", &["Documents"][..]),
-        ("Téléchargements", &["Downloads", "Téléchargements"][..]),
+        (tr!("Bureau", "Desktop"), &["Desktop", "Bureau"][..]),
+        (tr!("Documents", "Documents"), &["Documents"][..]),
+        (tr!("Téléchargements", "Downloads"), &["Downloads", "Téléchargements"][..]),
     ] {
         if let Some(p) = names.iter().map(|n| home.join(n)).find(|p| p.is_dir()) {
-            out.push(LocalPlace { label: label.into(), path: text(&p), kind: "folder".into() });
+            out.push(LocalPlace { label, path: text(&p), kind: "folder".into() });
         }
     }
     #[cfg(windows)]
@@ -112,12 +112,12 @@ pub fn places() -> Vec<LocalPlace> {
         let root = format!("{}:\\", letter as char);
         // A: and B: are floppy drives: probing them can block for seconds
         if letter > b'B' && Path::new(&root).exists() {
-            out.push(LocalPlace { label: format!("Disque {}:", letter as char), path: root, kind: "drive".into() });
+            out.push(LocalPlace { label: tr!("Disque {}:", "Drive {}:", letter as char), path: root, kind: "drive".into() });
         }
     }
     #[cfg(not(windows))]
     {
-        out.push(LocalPlace { label: "Système de fichiers (/)".into(), path: "/".into(), kind: "drive".into() });
+        out.push(LocalPlace { label: tr!("Système de fichiers (/)", "File system (/)"), path: "/".into(), kind: "drive".into() });
         let user = std::env::var("USER").unwrap_or_default();
         for base in [format!("/run/media/{user}"), format!("/media/{user}"), "/mnt".to_string()] {
             let Ok(rd) = std::fs::read_dir(&base) else { continue };
@@ -142,7 +142,7 @@ pub fn rename(path: &str, new_name: &str) -> AppResult<String> {
     let dir = from.parent().ok_or_else(|| AppError::InvalidPath(path.to_string()))?;
     let to = safe_local_join(dir, new_name.trim())?;
     if to.exists() && !same_file_name_ignoring_case(from, &to) {
-        return Err(AppError::InvalidPath(format!("« {} » existe déjà", new_name.trim())));
+        return Err(AppError::InvalidPath(tr!("« {} » existe déjà", "“{}” already exists", new_name.trim())));
     }
     std::fs::rename(from, &to).map_err(|e| AppError::InvalidPath(format!("{} : {e}", from.display())))?;
     Ok(text(&to))
@@ -159,7 +159,7 @@ pub fn to_trash(path: &str) -> AppResult<()> {
     if !p.is_absolute() || p.parent().is_none() {
         return Err(AppError::InvalidPath(path.to_string()));
     }
-    trash::delete(p).map_err(|e| AppError::InvalidPath(format!("corbeille : {e}")))
+    trash::delete(p).map_err(|e| AppError::InvalidPath(tr!("corbeille : {e}", "trash: {e}")))
 }
 
 #[cfg(test)]

@@ -72,7 +72,7 @@ pub fn render(info: &BannerInfo, x11: X11State) -> String {
     let mut out = String::from("\r\n");
     out.push_str(&format!("{FRAME}┌{}┐{RESET}\r\n", "─".repeat(WIDTH)));
     centered(&mut out, TITLE, &format!("• Orbiterm v{} •", env!("CARGO_PKG_VERSION")));
-    centered(&mut out, SOFT, "(terminal, SSH, SFTP, bureau à distance et outils réseau)");
+    centered(&mut out, SOFT, &tr!("(terminal, SSH, SFTP, bureau à distance et outils réseau)", "(terminal, SSH, SFTP, remote desktop and network tools)"));
     row(&mut out, "", "");
     let target = match (info.user.is_empty(), info.port) {
         (true, 22) => info.host.clone(),
@@ -81,34 +81,38 @@ pub fn render(info: &BannerInfo, x11: X11State) -> String {
         (false, p) => format!("{}@{}:{p}", info.user, info.host),
     };
     let target = fit(&target, WIDTH - 22);
-    row(&mut out, &format!("{ARROW}⮞{RESET} Session SSH vers {TITLE}{target}{RESET}"), &format!("⮞ Session SSH vers {target}"));
+    row(
+        &mut out,
+        &tr!("{ARROW}⮞{RESET} Session SSH vers {TITLE}{target}{RESET}", "{ARROW}⮞{RESET} SSH session to {TITLE}{target}{RESET}"),
+        &tr!("⮞ Session SSH vers {target}", "⮞ SSH session to {target}"),
+    );
     match info.jumps.as_slice() {
-        [] => item(&mut out, "SSH direct", true, ""),
-        [j] => item(&mut out, "Rebond SSH", true, &format!("via {j}")),
+        [] => item(&mut out, &tr!("SSH direct", "Direct SSH"), true, ""),
+        [j] => item(&mut out, &tr!("Rebond SSH", "SSH jump host"), true, &format!("via {j}")),
         hops => {
             // a chain: one line per hop, in the order they are crossed, never cut short
-            item(&mut out, "Rebonds SSH", true, &format!("{} rebonds", hops.len()));
+            item(&mut out, &tr!("Rebonds SSH", "SSH jump hosts"), true, &tr!("{} rebonds", "{} jump hosts", hops.len()));
             for (i, h) in hops.iter().enumerate() {
                 let line = format!("      {}. {}", i + 1, fit(h, WIDTH - 12));
                 row(&mut out, &format!("{SOFT}{line}{RESET}"), &line);
             }
         }
     }
-    item(&mut out, "Compression SSH", info.compression, "");
-    item(&mut out, "Navigateur SFTP", info.sftp_browser, "");
+    item(&mut out, &tr!("Compression SSH", "SSH compression"), info.compression, "");
+    item(&mut out, &tr!("Navigateur SFTP", "SFTP browser"), info.sftp_browser, "");
     let (on, note) = match x11 {
-        X11State::Off => (false, "désactivée dans la session"),
-        X11State::Accepted => (true, ""),
-        X11State::Refused => (false, "refusée par le serveur"),
-        X11State::BadDisplay => (false, "affichage local invalide"),
+        X11State::Off => (false, tr!("désactivée dans la session", "off in the session")),
+        X11State::Accepted => (true, String::new()),
+        X11State::Refused => (false, tr!("refusée par le serveur", "refused by the server")),
+        X11State::BadDisplay => (false, tr!("affichage local invalide", "invalid local display")),
     };
-    item(&mut out, "Redirection X11", on, note);
-    item(&mut out, "Transfert d'agent", info.agent_forward, "");
+    item(&mut out, &tr!("Redirection X11", "X11 forwarding"), on, &note);
+    item(&mut out, &tr!("Transfert d'agent", "Agent forwarding"), info.agent_forward, "");
     row(&mut out, "", "");
     row(
         &mut out,
-        &format!("{ARROW}⮞{RESET} Aide et raccourcis clavier : menu {TITLE}Aide{RESET}."),
-        "⮞ Aide et raccourcis clavier : menu Aide.",
+        &tr!("{ARROW}⮞{RESET} Aide et raccourcis clavier : menu {TITLE}Aide{RESET}.", "{ARROW}⮞{RESET} Help and keyboard shortcuts: {TITLE}Help{RESET} menu."),
+        &tr!("⮞ Aide et raccourcis clavier : menu Aide.", "⮞ Help and keyboard shortcuts: Help menu."),
     );
     out.push_str(&format!("{FRAME}└{}┘{RESET}\r\n\r\n", "─".repeat(WIDTH)));
     out

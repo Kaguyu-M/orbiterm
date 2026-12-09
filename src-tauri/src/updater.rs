@@ -129,7 +129,10 @@ fn nix_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
         return m(
             "home-manager",
             "nix flake update orbiterm && home-manager switch",
-            "dans le dossier de votre configuration Home Manager (sans flake : home-manager switch suffit si elle suit la branche main)",
+            tr!(
+                "dans le dossier de votre configuration Home Manager (sans flake : home-manager switch suffit si elle suit la branche main)",
+                "in the folder of your Home Manager configuration (without a flake: home-manager switch is enough if it follows the main branch)"
+            ),
         );
     }
     m("nix-run", "nix run --refresh github:Kaguyu-M/orbiterm", "")
@@ -157,13 +160,13 @@ fn nixos_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
         let pinned = r.strip_prefix('v').is_some_and(valid_version);
         if !pinned {
             // a branch (main): the archive is fetched again once it is older than the cache delay
-            return m("nixos", format!("{rebuild} --option tarball-ttl 0"), format!("{f} suit la branche « {r} » : la reconstruction reprend la dernière version"));
+            return m("nixos", format!("{rebuild} --option tarball-ttl 0"), tr!("{f} suit la branche « {r} » : la reconstruction reprend la dernière version", "{f} follows the branch “{r}”: rebuilding takes the latest version"));
         }
         let Some(v) = latest else {
-            return m("nixos", "", format!("dans {f}, remplacez « {r} » par l'étiquette de la nouvelle version, puis {rebuild}"));
+            return m("nixos", "", tr!("dans {f}, remplacez « {r} » par l'étiquette de la nouvelle version, puis {rebuild}", "in {f}, replace “{r}” with the tag of the new version, then {rebuild}"));
         };
         if r == format!("v{v}") {
-            return m("nixos", rebuild, format!("{f} désigne déjà la v{v} : il reste à reconstruire le système"));
+            return m("nixos", rebuild, tr!("{f} désigne déjà la v{v} : il reste à reconstruire le système", "{f} already points to v{v}: the system only needs a rebuild"));
         }
         let (old, new) = (format!("archive/{r}.tar.gz"), format!("archive/v{v}.tar.gz"));
         let edit = format!("sudo sed -i -e 's|{old}|{new}|'");
@@ -175,7 +178,7 @@ fn nixos_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
             Some(h) => m(
                 "nixos",
                 format!("h=$(nix-prefetch-url --unpack https://github.com/Kaguyu-M/orbiterm/{new}) && {edit} -e \"s|{h}|$h|\" {f} && {rebuild}"),
-                format!("{note} (et son empreinte sha256)"),
+                tr!("{note} (et son empreinte sha256)", "{note} (and its sha256 hash)"),
             ),
             None => m("nixos", format!("{edit} {f} && {rebuild}"), note),
         };
@@ -185,7 +188,14 @@ fn nixos_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
         let update = if input { "sudo nix flake update orbiterm" } else { "sudo nix flake update" };
         return m("nixos", format!("cd /etc/nixos && {update} && sudo nixos-rebuild switch"), "");
     }
-    m("nixos", "", "mettez à jour la source d'Orbiterm dans votre configuration NixOS (entrée du flake ou archive), puis sudo nixos-rebuild switch")
+    m(
+        "nixos",
+        "",
+        tr!(
+            "mettez à jour la source d'Orbiterm dans votre configuration NixOS (entrée du flake ou archive), puis sudo nixos-rebuild switch",
+            "update the Orbiterm source in your NixOS configuration (flake input or archive), then sudo nixos-rebuild switch"
+        ),
+    )
 }
 
 /// "0.8.4": digits and dots only (the version goes into a download address).
@@ -234,9 +244,9 @@ pub async fn download(version: &str, progress: impl Fn(u64, Option<u64>)) -> App
 
     const MAX: u64 = 400 * 1024 * 1024;
     if !valid_version(version) {
-        return Err(AppError::Config("numéro de version invalide".into()));
+        return Err(AppError::Config(tr!("numéro de version invalide", "invalid version number")));
     }
-    let net = |e: reqwest::Error| AppError::Conn(format!("téléchargement impossible : {e}"));
+    let net = |e: reqwest::Error| AppError::Conn(tr!("téléchargement impossible : {e}", "download failed: {e}"));
     let client = reqwest::Client::builder()
         .user_agent("orbiterm-updater")
         .https_only(true)
@@ -247,11 +257,11 @@ pub async fn download(version: &str, progress: impl Fn(u64, Option<u64>)) -> App
     let name = installer_name(version);
     let sums = client.get(release_url(version, "SHA256SUMS.txt")).send().await.map_err(net)?;
     if sums.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(AppError::Config(format!("la publication {version} est introuvable")));
+        return Err(AppError::Config(tr!("la publication {version} est introuvable", "release {version} not found")));
     }
     let sums = sums.error_for_status().map_err(net)?.bytes().await.map_err(net)?;
     // the listing is trusted only when signed with the key of the application
-    let unsigned = || AppError::Config("la liste des empreintes de la publication n'est pas signée par Orbiterm : installation annulée".into());
+    let unsigned = || AppError::Config(tr!("la liste des empreintes de la publication n'est pas signée par Orbiterm : installation annulée", "the hash list of the release is not signed by Orbiterm: installation cancelled"));
     let sig = client.get(release_url(version, "SHA256SUMS.txt.sig")).send().await.map_err(net)?;
     if sig.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(unsigned());
@@ -261,7 +271,7 @@ pub async fn download(version: &str, progress: impl Fn(u64, Option<u64>)) -> App
         return Err(unsigned());
     }
     let sums = String::from_utf8_lossy(&sums);
-    let want = expected_sum(&sums, &name).ok_or_else(|| AppError::Config("empreinte de l'installateur absente de la publication".into()))?;
+    let want = expected_sum(&sums, &name).ok_or_else(|| AppError::Config(tr!("empreinte de l'installateur absente de la publication", "installer hash missing from the release")))?;
 
     let mut resp = client.get(release_url(version, &name)).send().await.map_err(net)?.error_for_status().map_err(net)?;
     let total = resp.content_length();
@@ -294,7 +304,7 @@ pub async fn download(version: &str, progress: impl Fn(u64, Option<u64>)) -> App
         if sum == want {
             Ok(())
         } else {
-            Err(AppError::Config("l'empreinte SHA-256 du fichier téléchargé ne correspond pas à celle de la publication : installation annulée".into()))
+            Err(AppError::Config(tr!("l'empreinte SHA-256 du fichier téléchargé ne correspond pas à celle de la publication : installation annulée", "the SHA-256 hash of the downloaded file does not match the release's: installation cancelled")))
         }
     });
     if let Err(e) = res {
@@ -306,7 +316,7 @@ pub async fn download(version: &str, progress: impl Fn(u64, Option<u64>)) -> App
 
 #[cfg(not(windows))]
 pub async fn download(_version: &str, _progress: impl Fn(u64, Option<u64>)) -> AppResult<std::path::PathBuf> {
-    Err(AppError::Config("la mise à jour intégrée n'existe que pour l'installateur Windows".into()))
+    Err(AppError::Config(tr!("la mise à jour intégrée n'existe que pour l'installateur Windows", "the built-in update only exists for the Windows installer")))
 }
 
 /// Switches of the installer for an update without any question: `/P` only shows a progress
@@ -330,7 +340,7 @@ pub fn launch(path: &std::path::Path) -> AppResult<()> {
 
 #[cfg(not(windows))]
 pub fn launch(_path: &std::path::Path) -> AppResult<()> {
-    Err(AppError::Config("la mise à jour intégrée n'existe que pour l'installateur Windows".into()))
+    Err(AppError::Config(tr!("la mise à jour intégrée n'existe que pour l'installateur Windows", "the built-in update only exists for the Windows installer")))
 }
 
 #[cfg(test)]

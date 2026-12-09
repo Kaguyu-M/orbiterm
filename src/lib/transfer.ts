@@ -1,3 +1,4 @@
+import { tr } from "./i18n.svelte";
 // Progress of a file transfer: percentage, speed (smoothed) and time left, from the
 // (done, total) byte counts the backend reports about ten times per second.
 import { formatSize } from "./api";
@@ -53,8 +54,8 @@ export function runningText(m: Meter): string {
   const parts = [m.total ? `${formatSize(m.done)} / ${formatSize(m.total)}` : formatSize(m.done)];
   if (m.rate > 0) {
     parts.push(formatRate(m.rate));
-    if (m.total > m.done) parts.push(`reste ${formatDuration(Math.max(1, (m.total - m.done) / m.rate))}`);
-  } else parts.push("calcul de la vitesse…");
+    if (m.total > m.done) parts.push(tr("reste {time}", { time: formatDuration(Math.max(1, (m.total - m.done) / m.rate)) }));
+  } else parts.push(tr("calcul de la vitesse…"));
   return parts.join(" · ");
 }
 
@@ -62,5 +63,5 @@ export function runningText(m: Meter): string {
 export function doneText(m: Meter, now: number): string {
   const secs = (now - m.started) / 1000;
   const bytes = m.total || m.done;
-  return secs >= 1 ? `${formatSize(bytes)} en ${formatDuration(secs)} (${formatRate(bytes / secs)})` : formatSize(bytes);
+  return secs >= 1 ? tr("{size} en {time} ({rate})", { size: formatSize(bytes), time: formatDuration(secs), rate: formatRate(bytes / secs) }) : formatSize(bytes);
 }

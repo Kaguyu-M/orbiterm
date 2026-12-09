@@ -1,5 +1,6 @@
 // Typed wrappers around the Rust commands (see src-tauri/src/commands.rs).
 import { invoke } from "@tauri-apps/api/core";
+import { tr } from "./i18n.svelte";
 
 export type AuthMethod = "password" | "key";
 
@@ -93,9 +94,9 @@ export function newForward(kind: ForwardKind = "local"): Forward {
 }
 
 export function forwardLabel(f: Forward, port = f.bind_port): string {
-  const bind = f.bind_host || (f.kind === "remote" ? "serveur" : "127.0.0.1");
+  const bind = f.bind_host || (f.kind === "remote" ? tr("serveur") : "127.0.0.1");
   if (f.kind === "dynamic") return `SOCKS ${bind}:${port}`;
-  return `${f.kind === "local" ? "Local" : "Distant"} ${bind}:${port} → ${f.dest_host}:${f.dest_port}`;
+  return `${f.kind === "local" ? tr("Local") : tr("Distant")} ${bind}:${port} → ${f.dest_host}:${f.dest_port}`;
 }
 
 export interface Folder {
@@ -235,9 +236,9 @@ export const PROTOCOLS: Protocol[] = [
   { kind: "vnc", label: "VNC", icon: "vnc", port: 5900, ready: true, remote: true },
   { kind: "ftp", label: "FTP", icon: "ftp", port: 21, ready: true, remote: true },
   { kind: "sftp", label: "SFTP", icon: "sftp", port: 22, ready: true, remote: true },
-  { kind: "serial", label: "Série", icon: "serial", port: 0, ready: true, remote: false },
+  { kind: "serial", get label() { return tr("Série"); }, icon: "serial", port: 0, ready: true, remote: false },
   { kind: "shell", label: "Shell", icon: "shell", port: 0, ready: true, remote: false },
-  { kind: "browser", label: "Navigateur", icon: "browser", port: 443, ready: true, remote: true },
+  { kind: "browser", get label() { return tr("Navigateur"); }, icon: "browser", port: 443, ready: true, remote: true },
   { kind: "mosh", label: "Mosh", icon: "mosh", port: 22, ready: true, remote: true },
   { kind: "wsl", label: "WSL", icon: "wsl", port: 0, ready: true, remote: false },
 ];
@@ -254,8 +255,8 @@ export interface TextFile {
 }
 
 /** Pseudo-protocol of the editor tabs (not a session type of the dialog). */
-export const EDITOR: Protocol = { kind: "editor", label: "Éditeur", icon: "edit", port: 0, ready: true, remote: false };
-export const DIFF: Protocol = { kind: "diff", label: "Comparaison", icon: "split", port: 0, ready: true, remote: false };
+export const EDITOR: Protocol = { kind: "editor", get label() { return tr("Éditeur"); }, icon: "edit", port: 0, ready: true, remote: false };
+export const DIFF: Protocol = { kind: "diff", get label() { return tr("Comparaison"); }, icon: "split", port: 0, ready: true, remote: false };
 export const IS_WINDOWS = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
 /** RDP session option rdp_keys by default: under Windows the shortcuts (Windows key, Alt+Tab…)
  *  go to the remote desktop whenever it has the keyboard, like RustDesk; under Linux a window
@@ -285,16 +286,17 @@ export function protocol(kind: string): Protocol {
 /** Short description shown in tooltips / status bar. */
 export function describe(s: Session): string {
   const p = protocol(s.kind);
-  if (s.kind === "shell") return s.extra?.program || s.name || "Terminal local";
-  if (s.kind === "wsl") return `WSL ${s.extra?.distro || "(par défaut)"}`;
-  if (s.kind === "serial") return `Série ${s.extra?.serial_port || s.host} @ ${s.extra?.baud || "115200"}`;
+  if (s.kind === "shell") return s.extra?.program || s.name || tr("Terminal local");
+  if (s.kind === "wsl") return `WSL ${s.extra?.distro || tr("(par défaut)")}`;
+  if (s.kind === "serial") return `${tr("Série")} ${s.extra?.serial_port || s.host} @ ${s.extra?.baud || "115200"}`;
   if (s.kind === "browser") return s.host;
-  if (s.kind === "diff") return s.extra?.left && s.extra?.right ? `${s.extra.left}  ↔  ${s.extra.right}` : "Comparaison";
-  if (s.kind === "editor") return s.extra?.path ? `${s.extra.source ? s.extra.source + " : " : ""}${s.extra.path}` : "Nouveau fichier";
+  if (s.kind === "diff") return s.extra?.left && s.extra?.right ? `${s.extra.left}  ↔  ${s.extra.right}` : tr("Comparaison");
+  if (s.kind === "editor") return s.extra?.path ? `${s.extra.source ? s.extra.source + " : " : ""}${s.extra.path}` : tr("Nouveau fichier");
   return `${p.label} ${s.username ? s.username + "@" : ""}${s.host}${s.port && s.port !== p.port ? ":" + s.port : ""}`;
 }
 
 export const api = {
+  setLang: (lang: string) => invoke<void>("set_lang", { lang }),
   sessionsLoad: () => invoke<Store>("sessions_load"),
   sessionSave: (session: Session) => invoke<Session>("session_save", { session }),
   sessionDelete: (id: string) => invoke<void>("session_delete", { id }),
@@ -585,8 +587,8 @@ export function remoteParent(path: string): string {
 }
 
 export function formatSize(n: number): string {
-  if (n < 1024) return `${n} o`;
-  const u = ["Ko", "Mo", "Go", "To"];
+  if (n < 1024) return `${n} ${tr("o")}`;
+  const u = [tr("Ko"), tr("Mo"), tr("Go"), tr("To")];
   let v = n / 1024;
   let i = 0;
   while (v >= 1024 && i < u.length - 1) {

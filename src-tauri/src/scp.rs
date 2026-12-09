@@ -50,7 +50,7 @@ async fn run(conn: &SshConnection, cmd: &str) -> AppResult<(String, String, u32)
 async fn run_ok(conn: &SshConnection, cmd: &str) -> AppResult<String> {
     let (out, e, status) = run(conn, cmd).await?;
     if status != 0 {
-        return Err(err(if e.is_empty() { format!("la commande a échoué (code {status})") } else { e }));
+        return Err(err(if e.is_empty() { tr!("la commande a échoué (code {status})", "the command failed (code {status})") } else { e }));
     }
     Ok(out)
 }
@@ -108,7 +108,7 @@ pub fn parse_listing(out: &str) -> (String, Vec<Entry>) {
 pub async fn list(conn: &SshConnection, path: &str) -> AppResult<Vec<Entry>> {
     let (out, e, status) = run(conn, &list_command(path)).await?;
     if status != 0 {
-        return Err(err(if e.is_empty() { format!("{path} : dossier inaccessible") } else { e }));
+        return Err(err(if e.is_empty() { tr!("{path} : dossier inaccessible", "{path}: folder not accessible") } else { e }));
     }
     Ok(parse_listing(&out).1)
 }
@@ -141,13 +141,13 @@ pub async fn remove(conn: &SshConnection, path: &str) -> AppResult<()> {
 
 /// Reads an SCP acknowledgement: 0 = ok, 1 / 2 = error followed by a message line.
 async fn ack<R: AsyncRead + Unpin>(r: &mut BufReader<R>) -> AppResult<()> {
-    let b = r.read_u8().await.map_err(|_| err("SCP : le serveur a fermé la connexion (scp absent ?)"))?;
+    let b = r.read_u8().await.map_err(|_| err(tr!("SCP : le serveur a fermé la connexion (scp absent ?)", "SCP: the server closed the connection (scp missing?)")))?;
     if b == 0 {
         return Ok(());
     }
     let mut line = String::new();
     r.read_line(&mut line).await?;
-    Err(err(format!("SCP : {}", line.trim())))
+    Err(err(tr!("SCP : {}", "SCP: {}", line.trim())))
 }
 
 /// Parses "C0644 1234 name".
@@ -172,17 +172,17 @@ pub async fn download(
     let (size, _) = loop {
         let mut line = String::new();
         if rd.read_line(&mut line).await? == 0 {
-            return Err(err("SCP : le serveur a fermé la connexion (scp absent ?)"));
+            return Err(err(tr!("SCP : le serveur a fermé la connexion (scp absent ?)", "SCP: the server closed the connection (scp missing?)")));
         }
         match line.as_bytes().first() {
             Some(b'C') => {
-                let (_, size, name) = parse_c_line(&line).ok_or_else(|| err(format!("SCP : réponse inattendue {line:?}")))?;
+                let (_, size, name) = parse_c_line(&line).ok_or_else(|| err(tr!("SCP : réponse inattendue {line:?}", "SCP: unexpected answer {line:?}")))?;
                 break (size, name);
             }
             Some(b'T') => wr.write_all(&[0]).await?, // times: acknowledged, not used
-            Some(b'D') => return Err(err("SCP : c'est un dossier")),
-            Some(1) | Some(2) => return Err(err(format!("SCP : {}", line[1..].trim()))),
-            _ => return Err(err(format!("SCP : réponse inattendue {line:?}"))),
+            Some(b'D') => return Err(err(tr!("SCP : c'est un dossier", "SCP: it is a folder"))),
+            Some(1) | Some(2) => return Err(err(tr!("SCP : {}", "SCP: {}", line[1..].trim()))),
+            _ => return Err(err(tr!("SCP : réponse inattendue {line:?}", "SCP: unexpected answer {line:?}"))),
         }
     };
     wr.write_all(&[0]).await?;
@@ -195,7 +195,7 @@ pub async fn download(
             let want = buf.len().min((size - done) as usize);
             let n = rd.read(&mut buf[..want]).await?;
             if n == 0 {
-                return Err(err("SCP : transfert interrompu"));
+                return Err(err(tr!("SCP : transfert interrompu", "SCP: transfer interrupted")));
             }
             dst.write_all(&buf[..n]).await?;
             done += n as u64;
@@ -248,7 +248,7 @@ pub async fn upload(
         progress(done, total);
     }
     if done != total {
-        return Err(err("le fichier local a changé pendant l'envoi"));
+        return Err(err(tr!("le fichier local a changé pendant l'envoi", "the local file changed during the upload")));
     }
     wr.write_all(&[0]).await?;
     ack(&mut rd).await?;

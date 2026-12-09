@@ -1,3 +1,4 @@
+import { tr } from "./i18n.svelte";
 // Monospace fonts offered for the terminals. The free ones ship with Orbiterm (static/fonts): their
 // Nerd Fonts build, "Mono" variant (icons one cell wide, for Starship, Powerlevel10k, Oh My Posh…),
 // declared under their usual name and under their Nerd Fonts name. Consolas, Lucida Console and
@@ -121,6 +122,6 @@ export function installed(name: string): boolean {
 /** The list for a <select>: the fonts shipped with Orbiterm, then the system ones. */
 export function fontChoices(): Array<FontChoice & { installed: boolean }> {
   const ship = BUNDLED.map(([n]) => ({ family: familyOf(n), label: n, installed: true }));
-  const sys = SYSTEM.map((n) => ({ family: familyOf(n), label: `${n} (système)`, installed: installed(n) }));
+  const sys = SYSTEM.map((n) => ({ family: familyOf(n), label: tr("{name} (système)", { name: n }), installed: installed(n) }));
   return [...ship, ...sys];
 }

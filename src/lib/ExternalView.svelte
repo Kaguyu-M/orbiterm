@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Tab of a session shown in its own window (RDP with mstsc on Windows).
   import Icon from "./Icon.svelte";
   import { describe, protocol } from "./api";
@@ -14,21 +15,20 @@
     <h2>{tab.title}</h2>
     <p class="desc">{describe(tab.session)}</p>
     {#if tab.state === "connecting"}
-      <p class="st">{tab.status || "Ouverture…"}</p>
+      <p class="st">{tab.status || tr("Ouverture…")}</p>
     {:else if tab.state === "open"}
-      <p class="st ok">● Bureau à distance ouvert dans sa propre fenêtre</p>
+      <p class="st ok">{tr("● Bureau à distance ouvert dans sa propre fenêtre")}</p>
       <p class="muted">
-        La connexion utilise le client Bureau à distance de Windows (mstsc) : il demande le mot de passe et peut le
-        mémoriser. Fermer cet onglet ferme aussi la fenêtre distante.
+        {tr("La connexion utilise le client Bureau à distance de Windows (mstsc) : il demande le mot de passe et peut le mémoriser. Fermer cet onglet ferme aussi la fenêtre distante.")}
       </p>
     {:else}
-      <p class="st err">{tab.status || "Fenêtre fermée."}</p>
+      <p class="st err">{tab.status || tr("Fenêtre fermée.")}</p>
     {/if}
     <div class="acts">
       {#if tab.state !== "connecting"}
-        <button class="primary" onclick={() => app.reconnect(tab)}><Icon name="refresh" size={14} /> {tab.state === "open" ? "Relancer" : "Rouvrir"}</button>
+        <button class="primary" onclick={() => app.reconnect(tab)}><Icon name="refresh" size={14} /> {tab.state === "open" ? tr("Relancer") : tr("Rouvrir")}</button>
       {/if}
-      <button onclick={() => app.closeTab(tab)}><Icon name="close" size={12} /> Fermer la session</button>
+      <button onclick={() => app.closeTab(tab)}><Icon name="close" size={12} /> {tr("Fermer la session")}</button>
     </div>
   </div>
 </div>

@@ -78,7 +78,7 @@ impl Assertion {
     /// From WebAuthn authenticator data (rpIdHash 32 ‖ flags 1 ‖ counter 4 ‖ …).
     pub fn from_authenticator_data(auth_data: &[u8], signature: Vec<u8>) -> AppResult<Assertion> {
         if auth_data.len() < 37 {
-            return Err(AppError::Ssh("réponse de la clé de sécurité trop courte".into()));
+            return Err(AppError::Ssh(tr!("réponse de la clé de sécurité trop courte", "security key answer too short")));
         }
         Ok(Assertion {
             flags: auth_data[32],
@@ -114,8 +114,10 @@ fn platform_assert(req: &Request) -> AppResult<Assertion> {
 #[cfg(not(windows))]
 fn platform_assert(_req: &Request) -> AppResult<Assertion> {
     Err(AppError::Ssh(
-        "clé de sécurité FIDO2 : chargez-la dans l'agent SSH du système (ssh-add) et cochez « agent SSH » dans la session"
-            .into(),
+        tr!(
+            "clé de sécurité FIDO2 : chargez-la dans l'agent SSH du système (ssh-add) et cochez « agent SSH » dans la session",
+            "FIDO2 security key: load it into the system SSH agent (ssh-add) and tick “SSH agent” in the session"
+        ),
     ))
 }
 
@@ -154,14 +156,14 @@ fn der_ecdsa(der: &[u8]) -> Option<(&[u8], &[u8])> {
 
 /// The SSH signature blob (`string alg ‖ string sig ‖ byte flags ‖ uint32 counter`).
 pub fn ssh_signature(ed25519: bool, a: &Assertion) -> AppResult<Vec<u8>> {
-    let bad = |e: &dyn std::fmt::Display| AppError::Ssh(format!("signature de la clé de sécurité : {e}"));
+    let bad = |e: &dyn std::fmt::Display| AppError::Ssh(tr!("signature de la clé de sécurité : {e}", "security key signature: {e}"));
     let (alg, mut data) = if ed25519 {
         if a.signature.len() != 64 {
-            return Err(AppError::Ssh("signature Ed25519 de la clé de sécurité invalide".into()));
+            return Err(AppError::Ssh(tr!("signature Ed25519 de la clé de sécurité invalide", "invalid Ed25519 signature from the security key")));
         }
         (Algorithm::SkEd25519, a.signature.clone())
     } else {
-        let (r, s) = der_ecdsa(&a.signature).ok_or_else(|| AppError::Ssh("signature ECDSA de la clé de sécurité invalide".into()))?;
+        let (r, s) = der_ecdsa(&a.signature).ok_or_else(|| AppError::Ssh(tr!("signature ECDSA de la clé de sécurité invalide", "invalid ECDSA signature from the security key")))?;
         let trim = |v: &[u8]| -> Vec<u8> {
             let i = v.iter().position(|&b| b != 0).unwrap_or(v.len());
             v[i..].to_vec()
@@ -189,7 +191,7 @@ pub fn sign(key: &SkKey, message: &[u8]) -> AppResult<Vec<u8>> {
         message,
     })?;
     if key.flags & FLAG_USER_PRESENCE != 0 && a.flags & FLAG_USER_PRESENCE == 0 {
-        return Err(AppError::Ssh("la clé de sécurité n'a pas été touchée".into()));
+        return Err(AppError::Ssh(tr!("la clé de sécurité n'a pas été touchée", "the security key was not touched")));
     }
     ssh_signature(key.is_ed25519(), &a)
 }
@@ -211,7 +213,7 @@ mod windows {
         // assertion returned is read, then freed with WebAuthNFreeAssertion.
         unsafe {
             if WebAuthNGetApiVersionNumber() < WEBAUTHN_API_VERSION_1 {
-                return Err(AppError::Ssh("cette version de Windows ne gère pas les clés de sécurité (WebAuthn)".into()));
+                return Err(AppError::Ssh(tr!("cette version de Windows ne gère pas les clés de sécurité (WebAuthn)", "this Windows version does not support security keys (WebAuthn)")));
             }
             let rp: Vec<u16> = req.application.encode_utf16().chain(std::iter::once(0)).collect();
             let mut message = req.message.to_vec();
@@ -267,10 +269,10 @@ mod windows {
             }
             if hr != 0 || out.is_null() {
                 if gave_up.load(std::sync::atomic::Ordering::SeqCst) {
-                    return Err(AppError::Ssh(format!("clé de sécurité : aucune réponse en {} s (clé absente ou pas touchée)", GIVE_UP.as_secs())));
+                    return Err(AppError::Ssh(tr!("clé de sécurité : aucune réponse en {} s (clé absente ou pas touchée)", "security key: no answer in {} s (key missing or not touched)", GIVE_UP.as_secs())));
                 }
                 if CANCELLED.contains(&(hr as u32)) {
-                    return Err(AppError::Ssh("clé de sécurité : demande annulée".into()));
+                    return Err(AppError::Ssh(tr!("clé de sécurité : demande annulée", "security key: request cancelled")));
                 }
                 let name = WebAuthNGetErrorName(hr);
                 let name = if name.is_null() {
@@ -279,7 +281,7 @@ mod windows {
                     let n = (0..).take_while(|&i| *name.add(i) != 0).count();
                     String::from_utf16_lossy(std::slice::from_raw_parts(name, n))
                 };
-                return Err(AppError::Ssh(format!("clé de sécurité : échec ({name} 0x{:08X})", hr as u32)));
+                return Err(AppError::Ssh(tr!("clé de sécurité : échec ({name} 0x{:08X})", "security key: failed ({name} 0x{:08X})", hr as u32)));
             }
             let a = &*out;
             let auth = std::slice::from_raw_parts(a.pbAuthenticatorData, a.cbAuthenticatorData as usize).to_vec();

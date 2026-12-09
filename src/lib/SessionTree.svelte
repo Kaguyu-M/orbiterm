@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte";
   import { api, asApiError, describe, isLinked, protocol, type Folder, type Session } from "./api";
@@ -68,13 +69,13 @@
         x: e.clientX,
         y: e.clientY,
         items: [
-          { label: `Exécuter les ${all.length} sessions`, icon: "play", action: () => all.forEach((x) => app.openSession(x)) },
-          { label: `Déplacer les ${all.length} sessions vers…`, icon: "folder", action: () => askMove({ sessions: all.map((x) => x.id) }) },
-          { label: `Exporter les ${all.length} sessions vers un fichier…`, icon: "upload", action: () => app.exportSessions({ sessions: all.map((x) => x.id) }) },
+          { label: tr("Exécuter les {n} sessions", { n: all.length }), icon: "play", action: () => all.forEach((x) => app.openSession(x)) },
+          { label: tr("Déplacer les {n} sessions vers…", { n: all.length }), icon: "folder", action: () => askMove({ sessions: all.map((x) => x.id) }) },
+          { label: tr("Exporter les {n} sessions vers un fichier…", { n: all.length }), icon: "upload", action: () => app.exportSessions({ sessions: all.map((x) => x.id) }) },
           { sep: true },
-          { label: "Nouvelle session ici…", icon: "session", action: () => app.newSession(s.folder) },
-          { label: "Nouveau dossier ici…", icon: "newfolder", action: () => app.newFolder(s.folder) },
-          { label: "Importer des sessions depuis un fichier…", icon: "download", action: () => app.importSessions(s.folder) },
+          { label: tr("Nouvelle session ici…"), icon: "session", action: () => app.newSession(s.folder) },
+          { label: tr("Nouveau dossier ici…"), icon: "newfolder", action: () => app.newFolder(s.folder) },
+          { label: tr("Importer des sessions depuis un fichier…"), icon: "download", action: () => app.importSessions(s.folder) },
         ],
       };
       return;
@@ -85,18 +86,18 @@
         x: e.clientX,
         y: e.clientY,
         items: [
-          { label: "Exécuter", icon: "play", action: () => app.openSession(s) },
+          { label: tr("Exécuter"), icon: "play", action: () => app.openSession(s) },
           { sep: true },
-          { label: "Copier dans mes sessions", icon: "copy", action: () => app.saveSession({ ...$state.snapshot(s) } as Session) },
-          { label: "Modifier une copie…", icon: "edit", action: () => (app.editing = s) },
+          { label: tr("Copier dans mes sessions"), icon: "copy", action: () => app.saveSession({ ...$state.snapshot(s) } as Session) },
+          { label: tr("Modifier une copie…"), icon: "edit", action: () => (app.editing = s) },
           { sep: true },
           {
-            label: "Oublier les mots de passe enregistrés",
+            label: tr("Oublier les mots de passe enregistrés"),
             icon: "key",
-            action: () => api.passwordForget(s.id).then(() => app.info("Mot de passe supprimé du trousseau.")),
+            action: () => api.passwordForget(s.id).then(() => app.info(tr("Mot de passe supprimé du trousseau."))),
           },
           { sep: true },
-          { label: "Lu depuis ~/.ssh/config : à modifier dans ce fichier", disabled: true, action: () => {} },
+          { label: tr("Lu depuis ~/.ssh/config : à modifier dans ce fichier"), disabled: true, action: () => {} },
         ],
       };
       return;
@@ -105,26 +106,26 @@
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Exécuter", icon: "play", action: () => app.openSession(s) },
+        { label: tr("Exécuter"), icon: "play", action: () => app.openSession(s) },
         { sep: true },
-        { label: "Modifier la session", icon: "edit", action: () => (app.editing = s) },
-        { label: "Dupliquer la session", icon: "copy", action: () => app.duplicate(s) },
-        { label: "Renommer la session", icon: "edit", action: () => rename(s) },
-        { label: "Déplacer vers…", icon: "folder", action: () => askMove({ sessions: [s.id] }) },
-        { label: "Supprimer la session", icon: "trash", action: () => app.deleteSession(s) },
+        { label: tr("Modifier la session"), icon: "edit", action: () => (app.editing = s) },
+        { label: tr("Dupliquer la session"), icon: "copy", action: () => app.duplicate(s) },
+        { label: tr("Renommer la session"), icon: "edit", action: () => rename(s) },
+        { label: tr("Déplacer vers…"), icon: "folder", action: () => askMove({ sessions: [s.id] }) },
+        { label: tr("Supprimer la session"), icon: "trash", action: () => app.deleteSession(s) },
         { sep: true },
         {
-          label: "Oublier le mot de passe enregistré",
+          label: tr("Oublier le mot de passe enregistré"),
           icon: "key",
           disabled: s.kind !== "ssh" || !s.remember_password,
-          action: () => api.passwordForget(s.id).then(() => app.info("Mot de passe supprimé du trousseau.")),
+          action: () => api.passwordForget(s.id).then(() => app.info(tr("Mot de passe supprimé du trousseau."))),
         },
         { sep: true },
-        { label: "Nouvelle session ici…", icon: "session", action: () => app.newSession(s.folder) },
-        { label: "Nouveau dossier ici…", icon: "newfolder", action: () => app.newFolder(s.folder) },
+        { label: tr("Nouvelle session ici…"), icon: "session", action: () => app.newSession(s.folder) },
+        { label: tr("Nouveau dossier ici…"), icon: "newfolder", action: () => app.newFolder(s.folder) },
         { sep: true },
-        { label: "Exporter la session vers un fichier…", icon: "upload", action: () => app.exportSessions({ sessions: [s.id] }, s.name) },
-        { label: "Importer des sessions depuis un fichier…", icon: "download", action: () => app.importSessions(s.folder) },
+        { label: tr("Exporter la session vers un fichier…"), icon: "upload", action: () => app.exportSessions({ sessions: [s.id] }, s.name) },
+        { label: tr("Importer des sessions depuis un fichier…"), icon: "download", action: () => app.importSessions(s.folder) },
       ],
     };
   }
@@ -140,8 +141,8 @@
         x: e.clientX,
         y: e.clientY,
         items: [
-          { label: "Hôtes lus depuis ~/.ssh/config (mis à jour quand le fichier change)", disabled: true, action: () => {} },
-          { label: "Masquer ce dossier (Paramètres → SSH)", icon: "settings", action: () => (app.showSettings = true) },
+          { label: tr("Hôtes lus depuis ~/.ssh/config (mis à jour quand le fichier change)"), disabled: true, action: () => {} },
+          { label: tr("Masquer ce dossier (Paramètres → SSH)"), icon: "settings", action: () => (app.showSettings = true) },
         ],
       };
       return;
@@ -150,35 +151,35 @@
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Nouvelle session…", icon: "session", action: () => app.newSession(id) },
-        { label: "Nouveau dossier…", icon: "newfolder", action: () => app.newFolder(id) },
+        { label: tr("Nouvelle session…"), icon: "session", action: () => app.newSession(id) },
+        { label: tr("Nouveau dossier…"), icon: "newfolder", action: () => app.newFolder(id) },
         ...(f
           ? [
               { sep: true as const },
-              { label: "Renommer le dossier", icon: "edit", action: () => app.renameFolder(f) },
-              { label: "Déplacer le dossier vers…", icon: "folder", action: () => askMove({ sessions: [], folder: f.id }) },
-              { label: "Supprimer le dossier", icon: "trash", action: () => app.deleteFolder(f) },
+              { label: tr("Renommer le dossier"), icon: "edit", action: () => app.renameFolder(f) },
+              { label: tr("Déplacer le dossier vers…"), icon: "folder", action: () => askMove({ sessions: [], folder: f.id }) },
+              { label: tr("Supprimer le dossier"), icon: "trash", action: () => app.deleteFolder(f) },
             ]
           : []),
         { sep: true },
         {
-          label: f ? "Exporter ce dossier vers un fichier…" : "Exporter toutes les sessions vers un fichier…",
+          label: f ? tr("Exporter ce dossier vers un fichier…") : tr("Exporter toutes les sessions vers un fichier…"),
           icon: "upload",
           disabled: app.store.sessions.length === 0,
           action: () => app.exportSessions({ folder: id }, f?.name ?? "sessions"),
         },
-        { label: f ? "Importer des sessions dans ce dossier…" : "Importer des sessions depuis un fichier…", icon: "download", action: () => app.importSessions(id) },
-        ...(f ? [] : [{ label: "Importer depuis MobaXterm, PuTTY, OpenSSH…", icon: "download", action: () => (app.showImport = true) }]),
+        { label: f ? tr("Importer des sessions dans ce dossier…") : tr("Importer des sessions depuis un fichier…"), icon: "download", action: () => app.importSessions(id) },
+        ...(f ? [] : [{ label: tr("Importer depuis MobaXterm, PuTTY, OpenSSH…"), icon: "download", action: () => (app.showImport = true) }]),
         { sep: true },
         {
-          label: "Tout déplier",
+          label: tr("Tout déplier"),
           action: () => {
             collapsed = {};
             rootCollapsed = false;
           },
         },
         {
-          label: "Tout replier",
+          label: tr("Tout replier"),
           action: () => {
             collapsed = Object.fromEntries(app.store.folders.map((x) => [x.id, true]));
           },
@@ -188,7 +189,7 @@
   }
 
   async function rename(s: Session) {
-    const name = await app.askText("Renommer la session", s.name);
+    const name = await app.askText(tr("Renommer la session"), s.name);
     if (name && name !== s.name) await app.saveSession({ ...$state.snapshot(s), name } as Session);
   }
 
@@ -197,7 +198,7 @@
 
   const folderPath = (id: string): string => {
     const f = app.store.folders.find((x) => x.id === id);
-    return f ? `${folderPath(f.parent)} / ${f.name}` : "Sessions utilisateur";
+    return f ? `${folderPath(f.parent)} / ${f.name}` : tr("Sessions utilisateur");
   };
   /** true when `id` is `ancestor` or one of its sub-folders */
   function isInside(id: string, ancestor: string): boolean {
@@ -241,7 +242,7 @@
   let moveTarget = $state("");
   const destinations = $derived(
     moving
-      ? [{ id: "", label: "Sessions utilisateur" }, ...app.store.folders.map((f) => ({ id: f.id, label: folderPath(f.id) })).sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))].filter((d) =>
+      ? [{ id: "", label: tr("Sessions utilisateur") }, ...app.store.folders.map((f) => ({ id: f.id, label: folderPath(f.id) })).sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))].filter((d) =>
           canDrop(moving!, d.id),
         )
       : [],
@@ -356,7 +357,7 @@
       oncontextmenu={(e) => folderMenu(e, f)}
       onkeydown={(e) => e.key === "Enter" && (collapsed[f.id] = !collapsed[f.id])}
     >
-      <button class="tw" aria-label="Déplier" onclick={() => (collapsed[f.id] = !collapsed[f.id])}>{isOpen ? "▾" : "▸"}</button>
+      <button class="tw" aria-label={tr("Déplier")} onclick={() => (collapsed[f.id] = !collapsed[f.id])}>{isOpen ? "▾" : "▸"}</button>
       <Icon name={isOpen ? "folder_open" : "folder"} size={16} />
       <span class="name">{f.name}</span>
     </div>
@@ -385,9 +386,9 @@
     oncontextmenu={(e) => folderMenu(e, null)}
     onkeydown={(e) => e.key === "Enter" && (rootCollapsed = !rootCollapsed)}
   >
-    <button class="tw" aria-label="Déplier" onclick={() => (rootCollapsed = !rootCollapsed)}>{rootCollapsed ? "▸" : "▾"}</button>
+    <button class="tw" aria-label={tr("Déplier")} onclick={() => (rootCollapsed = !rootCollapsed)}>{rootCollapsed ? "▸" : "▾"}</button>
     <Icon name="star" size={16} />
-    <span class="name">Sessions utilisateur</span>
+    <span class="name">{tr("Sessions utilisateur")}</span>
   </div>
   {#if !rootCollapsed}
     {#each childFolders("") as f (f.id)}
@@ -398,7 +399,7 @@
     {/each}
   {/if}
   {#if app.store.sessions.length === 0 && app.store.folders.length === 0}
-    <p class="empty">Aucune session enregistrée.<br />Bouton <b>Session</b> de la barre d'outils, ou clic droit ici.</p>
+    <p class="empty">{tr("Aucune session enregistrée.")}<br />{tr("Bouton « Session » de la barre d'outils, ou clic droit ici.")}</p>
   {/if}
   {#if drag}
     <div class="ghost" class:ok={dropTarget !== null} style:left="{drag.x + 12}px" style:top="{drag.y + 14}px">{drag.label}{dropTarget !== null ? ` → ${folderPath(dropTarget)}` : ""}</div>
@@ -406,14 +407,14 @@
 </div>
 
 {#if moving}
-  <Modal title={moving.folder ? "Déplacer le dossier" : moving.sessions.length > 1 ? `Déplacer ${moving.sessions.length} sessions` : "Déplacer la session"} onclose={() => (moving = null)} width="420px">
-    <label for="mv-dest">Dossier de destination</label>
+  <Modal title={moving.folder ? tr("Déplacer le dossier") : moving.sessions.length > 1 ? tr("Déplacer {n} sessions", { n: moving.sessions.length }) : tr("Déplacer la session")} onclose={() => (moving = null)} width="420px">
+    <label for="mv-dest">{tr("Dossier de destination")}</label>
     <select id="mv-dest" class="dest" size={Math.min(Math.max(destinations.length, 3), 12)} bind:value={moveTarget} ondblclick={confirmMove} data-move-dest>
       {#each destinations as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
     </select>
     {#snippet actions()}
-      <button class="primary dlg" onclick={confirmMove} data-move-ok>Déplacer</button>
-      <button class="dlg" onclick={() => (moving = null)}>Annuler</button>
+      <button class="primary dlg" onclick={confirmMove} data-move-ok>{tr("Déplacer")}</button>
+      <button class="dlg" onclick={() => (moving = null)}>{tr("Annuler")}</button>
     {/snippet}
   </Modal>
 {/if}

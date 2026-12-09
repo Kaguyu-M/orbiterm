@@ -24,7 +24,7 @@ impl SerialConnection {
     pub fn open(s: &Session, on_data: DataSink, on_close: CloseSink) -> AppResult<Arc<SerialConnection>> {
         let name = if s.opt("serial_port").is_empty() { s.host.as_str() } else { s.opt("serial_port") };
         if name.is_empty() {
-            return Err(AppError::Config("aucun port série choisi".into()));
+            return Err(AppError::Config(tr!("aucun port série choisi", "no serial port chosen")));
         }
         let baud: u32 = s.opt("baud").parse().unwrap_or(115_200);
         let data_bits = match s.opt("data_bits") {
@@ -51,7 +51,7 @@ impl SerialConnection {
             .flow_control(flow)
             .timeout(Duration::from_millis(100))
             .open()
-            .map_err(|e| AppError::Conn(format!("{name} : {e}")))?;
+            .map_err(|e| AppError::Conn(tr!("{name} : {e}", "{name}: {e}")))?;
         let mut reader = port.try_clone().map_err(|e| AppError::Conn(e.to_string()))?;
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
@@ -59,13 +59,13 @@ impl SerialConnection {
             let mut buf = [0u8; 4096];
             let reason = loop {
                 if stop2.load(Ordering::SeqCst) {
-                    break "Port fermé".to_string();
+                    break tr!("Port fermé", "Port closed");
                 }
                 match reader.read(&mut buf) {
                     Ok(0) => {}
                     Ok(n) => on_data(buf[..n].to_vec()),
                     Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {}
-                    Err(e) => break format!("Port série : {e}"),
+                    Err(e) => break tr!("Port série : {e}", "Serial port: {e}"),
                 }
             };
             on_close(reason);

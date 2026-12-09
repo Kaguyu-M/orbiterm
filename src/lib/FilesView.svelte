@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // SFTP / FTP tab: the explorer of this computer (left, can be hidden) next to the remote
   // files (right). Files go from one side to the other by dragging them, or with the
   // "Envoyer" / "Télécharger" buttons.
@@ -52,7 +53,7 @@
     window.addEventListener("pointercancel", end);
   }
 
-  const what = (items: Array<{ name: string }>) => (items.length === 1 ? items[0].name : `${items.length} éléments`);
+  const what = (items: Array<{ name: string }>) => (items.length === 1 ? items[0].name : tr("{n} éléments", { n: items.length }));
   const dragLocal = (ev: PointerEvent, items: LocalEntry[]) => begin(ev, "local", `⬆ ${what(items)}`, () => remote?.uploadFiles(items.map((e) => e.path)));
   const dragRemote = (ev: PointerEvent, items: Entry[]) => begin(ev, "remote", `⬇ ${what(items)}`, () => remote?.download(items));
 
@@ -79,10 +80,10 @@
     <div class="pane left" style:width="{app.prefs.localPaneWidth}px">
       <LocalPanel bind:this={local} {visible} onsend={(paths) => remote?.uploadFiles(paths)} onitemdrag={dragLocal} onclose={toggle} dropActive={drag?.from === "remote" && drag.over === "local"} />
     </div>
-    <div class="split" role="separator" aria-orientation="vertical" aria-label="Largeur du volet local" onpointerdown={resize}></div>
+    <div class="split" role="separator" aria-orientation="vertical" aria-label={tr("Largeur du volet local")} onpointerdown={resize}></div>
   {:else}
-    <button class="reopen" title="Afficher le volet du poste local" aria-label="Afficher le volet du poste local" onclick={toggle} data-local-open>
-      <Icon name="shell" size={14} /><span>Poste local</span>
+    <button class="reopen" title={tr("Afficher le volet du poste local")} aria-label={tr("Afficher le volet du poste local")} onclick={toggle} data-local-open>
+      <Icon name="shell" size={14} /><span>{tr("Poste local")}</span>
     </button>
   {/if}
   <div class="pane right" data-drop="remote">

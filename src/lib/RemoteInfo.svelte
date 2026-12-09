@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Information bar about the remote host (CPU, memory, disk, network, uptime…),
   // refreshed every few seconds over SSH while the tab is visible.
   import { onDestroy } from "svelte";
@@ -14,7 +15,7 @@
   let cpu = $state<number | null>(null);
   let rx = $state<number | null>(null);
   let tx = $state<number | null>(null);
-  let note = $state("Lecture des informations système…");
+  let note = $state(tr("Lecture des informations système…"));
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
@@ -26,7 +27,7 @@
       const s = await api.monitorSample(connId);
       const now = Date.now();
       if (!s.supported) {
-        note = "Informations système non disponibles pour ce système (Linux requis).";
+        note = tr("Informations système non disponibles pour ce système (Linux requis).");
         stopped = true;
         return;
       }
@@ -86,20 +87,20 @@
   {#if extra}<span class="it">{extra}</span>{/if}
   {#if cur}
     <span class="it host" title={cur.os}><Icon name="servers" size={13} /> {cur.host}</span>
-    <span class="it" title="Processeur ({cur.cpus} cœur(s)) — charge {cur.load}">
+    <span class="it" title={tr("Processeur ({n} cœur(s)) — charge {load}", { n: cur.cpus, load: cur.load })}>
       CPU <span class="meter"><span style="width:{cpu ?? 0}%"></span></span> {cpu === null ? "…" : `${Math.round(cpu)} %`}
     </span>
-    <span class="it" title="Mémoire utilisée / totale{cur.swap_total ? ` — swap ${formatSize((cur.swap_total - cur.swap_free) * 1024)} / ${formatSize(cur.swap_total * 1024)}` : ''}">
+    <span class="it" title={tr("Mémoire utilisée / totale") + (cur.swap_total ? ` — swap ${formatSize((cur.swap_total - cur.swap_free) * 1024)} / ${formatSize(cur.swap_total * 1024)}` : "")}>
       RAM <span class="meter"><span style="width:{pct(cur.mem_total - cur.mem_avail, cur.mem_total)}%"></span></span>
       {formatSize((cur.mem_total - cur.mem_avail) * 1024)} / {formatSize(cur.mem_total * 1024)}
     </span>
-    <span class="it" title="Disque (/)">
-      Disque <span class="meter"><span style="width:{pct(cur.disk_used, cur.disk_total)}%"></span></span>
+    <span class="it" title={tr("Disque (/)")}>
+      {tr("Disque")} <span class="meter"><span style="width:{pct(cur.disk_used, cur.disk_total)}%"></span></span>
       {pct(cur.disk_used, cur.disk_total)} %
     </span>
-    <span class="it" title="Réseau (reçu / envoyé)">↓ {rate(rx)} ↑ {rate(tx)}</span>
-    <span class="it" title="Temps depuis le démarrage">Allumé depuis {uptime(cur.uptime)}</span>
-    <span class="it" title="Utilisateurs connectés">{cur.users} utilisateur(s)</span>
+    <span class="it" title={tr("Réseau (reçu / envoyé)")}>↓ {rate(rx)} ↑ {rate(tx)}</span>
+    <span class="it" title={tr("Temps depuis le démarrage")}>{tr("Allumé depuis {time}", { time: uptime(cur.uptime) })}</span>
+    <span class="it" title={tr("Utilisateurs connectés")}>{tr("{n} utilisateur(s)", { n: cur.users })}</span>
     <span class="it os">{cur.os}</span>
   {:else}
     <span class="it muted">{note}</span>

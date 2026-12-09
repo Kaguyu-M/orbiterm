@@ -42,7 +42,7 @@ fn put_data(out: &mut Vec<u8>, d: &[u8]) {
 pub fn authentication_request(c: &Credentials<'_>) -> Result<Vec<u8>, String> {
     for (what, len) in [("GUID", c.redirection_guid.len()), ("mot de passe", c.password.len())] {
         if len > usize::from(u16::MAX) {
-            return Err(format!("RDSTLS : {what} de redirection trop long"));
+            return Err(tr!("RDSTLS : {what} de redirection trop long", "RDSTLS: redirection {what} too long"));
         }
     }
     let mut out = Vec::new();
@@ -63,10 +63,10 @@ fn u16_at(b: &[u8], i: usize) -> u16 {
 /// Checks the RDSTLS Capabilities PDU (2.2.17.1): the server must support version 1.
 pub fn check_capabilities(b: &[u8; 8]) -> Result<(), String> {
     if u16_at(b, 2) != TYPE_CAPABILITIES || u16_at(b, 4) != DATA_CAPABILITIES {
-        return Err(format!("RDSTLS : réponse inattendue du serveur ({:02x?})", b));
+        return Err(tr!("RDSTLS : réponse inattendue du serveur ({:02x?})", "RDSTLS: unexpected answer from the server ({:02x?})", b));
     }
     if u16_at(b, 6) & VERSION_1 == 0 {
-        return Err(format!("RDSTLS : version non prise en charge par le serveur ({:#06x})", u16_at(b, 6)));
+        return Err(tr!("RDSTLS : version non prise en charge par le serveur ({:#06x})", "RDSTLS: version not supported by the server ({:#06x})", u16_at(b, 6)));
     }
     Ok(())
 }
@@ -74,7 +74,7 @@ pub fn check_capabilities(b: &[u8; 8]) -> Result<(), String> {
 /// Result code of the RDSTLS Authentication Response PDU (2.2.17.4).
 pub fn result_code(b: &[u8; 10]) -> Result<u32, String> {
     if u16_at(b, 2) != TYPE_AUTHRSP || u16_at(b, 4) != DATA_RESULT_CODE {
-        return Err(format!("RDSTLS : réponse inattendue du serveur ({:02x?})", b));
+        return Err(tr!("RDSTLS : réponse inattendue du serveur ({:02x?})", "RDSTLS: unexpected answer from the server ({:02x?})", b));
     }
     Ok(u32::from_le_bytes([b[6], b[7], b[8], b[9]]))
 }
@@ -91,8 +91,8 @@ pub async fn authenticate<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, c: &Cred
     match result_code(&rsp)? {
         0 => Ok(()),
         // ERROR_ACCESS_DENIED, ERROR_LOGON_FAILURE, ERROR_ACCOUNT_RESTRICTION
-        code @ (0x5 | 0x52e | 0x52f) => Err(format!("RDSTLS : le serveur refuse la reconnexion (code {code:#x})")),
-        code => Err(format!("RDSTLS : échec de l'authentification (code {code:#x})")),
+        code @ (0x5 | 0x52e | 0x52f) => Err(tr!("RDSTLS : le serveur refuse la reconnexion (code {code:#x})", "RDSTLS: the server refuses the reconnection (code {code:#x})")),
+        code => Err(tr!("RDSTLS : échec de l'authentification (code {code:#x})", "RDSTLS: authentication failed (code {code:#x})")),
     }
 }
 

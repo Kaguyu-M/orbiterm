@@ -1,3 +1,4 @@
+import { tr } from "./i18n.svelte";
 // Update check against the GitHub releases of the project (when the user asks, and at
 // start-up unless turned off in the settings). Installing is done by UpdateDialog.
 
@@ -25,10 +26,10 @@ export async function checkUpdate(current: string): Promise<UpdateInfo> {
   const t = setTimeout(() => ctl.abort(), 10000);
   try {
     const r = await fetch(API, { headers: { Accept: "application/vnd.github+json" }, signal: ctl.signal });
-    if (!r.ok) throw new Error(`GitHub a répondu ${r.status}`);
+    if (!r.ok) throw new Error(tr("GitHub a répondu {status}", { status: r.status }));
     const j = await r.json();
     const latest = String(j.tag_name ?? "").replace(/^v/, "");
-    if (!latest) throw new Error("réponse inattendue");
+    if (!latest) throw new Error(tr("réponse inattendue"));
     return { latest, url: j.html_url ?? RELEASES, newer: isNewer(latest, current) };
   } finally {
     clearTimeout(t);

@@ -59,7 +59,7 @@ pub fn local_shells() -> Vec<LocalShell> {
             for d in wsl_distros() {
                 out.push(LocalShell {
                     id: format!("wsl:{d}"),
-                    label: format!("WSL : {d}"),
+                    label: tr!("WSL : {d}", "WSL: {d}"),
                     program: wsl.clone(),
                     args: vec!["-d".into(), d.clone(), "--cd".into(), "~".into()],
                 });
@@ -68,7 +68,7 @@ pub fn local_shells() -> Vec<LocalShell> {
     } else {
         let user_shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
         if let Some(sh) = user_shell.clone() {
-            out.push(LocalShell { id: "default".into(), label: format!("Shell par défaut ({sh})"), program: sh, args: vec!["-l".into()] });
+            out.push(LocalShell { id: "default".into(), label: tr!("Shell par défaut ({sh})", "Default shell ({sh})"), program: sh, args: vec!["-l".into()] });
         }
         for (id, name) in [("bash", "bash"), ("zsh", "zsh"), ("fish", "fish"), ("sh", "sh")] {
             if let Some(p) = find(name)
@@ -139,7 +139,7 @@ impl PtyConnection {
         let mut child = pair
             .slave
             .spawn_command(cmd)
-            .map_err(|e| AppError::Conn(format!("impossible de lancer {} : {e}", spec.program)))?;
+            .map_err(|e| AppError::Conn(tr!("impossible de lancer {} : {e}", "cannot start {}: {e}", spec.program)))?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| AppError::Conn(e.to_string()))?;
         let writer = pair.master.take_writer().map_err(|e| AppError::Conn(e.to_string()))?;
@@ -157,9 +157,9 @@ impl PtyConnection {
         let closer = on_close.clone();
         std::thread::spawn(move || {
             let reason = match child.wait() {
-                Ok(st) if st.success() => ended("Processus terminé"),
-                Ok(st) => ended(format!("Processus terminé (code {})", st.exit_code())),
-                Err(e) => format!("Processus terminé ({e})"),
+                Ok(st) if st.success() => ended(tr!("Processus terminé", "Process ended")),
+                Ok(st) => ended(tr!("Processus terminé (code {})", "Process ended (code {})", st.exit_code())),
+                Err(e) => tr!("Processus terminé ({e})", "Process ended ({e})"),
             };
             // give the reader a moment to flush the last output
             std::thread::sleep(std::time::Duration::from_millis(150));

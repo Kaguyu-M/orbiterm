@@ -168,7 +168,7 @@ pub fn freerdp() -> AppResult<PathBuf> {
     ["xfreerdp3", "xfreerdp", "wlfreerdp3", "wlfreerdp", "sdl-freerdp3", "sdl-freerdp"]
         .iter()
         .find_map(|n| which::which(n).ok())
-        .ok_or_else(|| AppError::Unsupported("client RDP introuvable : installe FreeRDP (paquet freerdp3-x11 ou freerdp2-x11)".into()))
+        .ok_or_else(|| AppError::Unsupported(tr!("client RDP introuvable : installe FreeRDP (paquet freerdp3-x11 ou freerdp2-x11)", "RDP client not found: install FreeRDP (package freerdp3-x11 or freerdp2-x11)")))
 }
 
 /// An external program window (mstsc) tied to a tab.
@@ -185,7 +185,7 @@ impl ExternalProcess {
         std::fs::write(&file, content)?;
         let mut cmd = std::process::Command::new("mstsc.exe");
         cmd.arg(&file);
-        let child = cmd.spawn().map_err(|e| AppError::Conn(format!("impossible de lancer mstsc : {e}")))?;
+        let child = cmd.spawn().map_err(|e| AppError::Conn(tr!("impossible de lancer mstsc : {e}", "cannot start mstsc: {e}")))?;
         let me = std::sync::Arc::new(ExternalProcess { child: Mutex::new(Some(child)), file: Some(file) });
         let watch = me.clone();
         std::thread::spawn(move || {
@@ -197,7 +197,7 @@ impl ExternalProcess {
                     Some(_) => {
                         g.take();
                         drop(g);
-                        on_close("fenêtre Bureau à distance fermée".into());
+                        on_close(tr!("fenêtre Bureau à distance fermée", "Remote Desktop window closed"));
                     }
                     None => {}
                 }

@@ -30,7 +30,7 @@ impl VncBridge {
         let probe = tokio::time::timeout(std::time::Duration::from_secs(10), TcpStream::connect((host.as_str(), port)))
             .await
             .map_err(|_| AppError::Timeout)?
-            .map_err(|e| AppError::Conn(format!("{host}:{port} : {e}")))?;
+            .map_err(|e| AppError::Conn(tr!("{host}:{port} : {e}", "{host}:{port}: {e}")))?;
         drop(probe);
 
         let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -66,7 +66,7 @@ impl VncBridge {
                     Err(e) => {
                         let mut ws = ws;
                         let _ = ws.close(None).await;
-                        on_close(format!("connexion VNC impossible : {e}"));
+                        on_close(tr!("connexion VNC impossible : {e}", "VNC connection failed: {e}"));
                     }
                 }
             }
@@ -110,7 +110,7 @@ async fn relay(ws: tokio_tungstenite::WebSocketStream<TcpStream>, tcp: TcpStream
             }
         }
         let _ = tcp_tx.shutdown().await;
-        "visionneuse fermée".to_string()
+        tr!("visionneuse fermée", "viewer closed")
     };
     let down = async {
         let mut buf = vec![0u8; 64 * 1024];
@@ -125,7 +125,7 @@ async fn relay(ws: tokio_tungstenite::WebSocketStream<TcpStream>, tcp: TcpStream
             }
         }
         let _ = ws_tx.close().await;
-        "le serveur VNC a fermé la connexion".to_string()
+        tr!("le serveur VNC a fermé la connexion", "the VNC server closed the connection")
     };
     tokio::select! {
         r = up => r,

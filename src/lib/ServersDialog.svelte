@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, tr } from "./i18n.svelte";
   import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import Modal from "./Modal.svelte";
@@ -7,13 +8,13 @@
   import { api, asApiError, type ServerConfig, type ServerKind, type ServerStatus } from "./api";
 
   const META: Record<ServerKind, { name: string; icon: string; desc: string; scheme: string }> = {
-    http: { name: "Serveur HTTP", icon: "web", desc: "Partage un dossier par le web (navigateur, wget, curl)", scheme: "http" },
-    tftp: { name: "Serveur TFTP", icon: "network", desc: "Transferts simples : équipements réseau, démarrage PXE", scheme: "tftp" },
-    ftp: { name: "Serveur FTP", icon: "ftp", desc: "Partage de fichiers FTP, avec compte ou anonyme", scheme: "ftp" },
-    ssh: { name: "Serveur SSH/SFTP", icon: "ssh", desc: "Shell de ce poste à distance, et fichiers par SFTP", scheme: "ssh" },
-    telnet: { name: "Serveur Telnet", icon: "telnet", desc: "Shell de ce poste par Telnet (non chiffré : réseau local uniquement)", scheme: "telnet" },
-    iperf: { name: "Serveur Iperf", icon: "scan", desc: "Mesure du débit réseau avec un client iperf3 (TCP)", scheme: "iperf3" },
-    vnc: { name: "Serveur VNC", icon: "vnc", desc: "Partage l'écran de ce poste avec une visionneuse VNC (affichage seul ou prise de contrôle)", scheme: "vnc" },
+    http: { name: tr("Serveur HTTP"), icon: "web", desc: tr("Partage un dossier par le web (navigateur, wget, curl)"), scheme: "http" },
+    tftp: { name: tr("Serveur TFTP"), icon: "network", desc: tr("Transferts simples : équipements réseau, démarrage PXE"), scheme: "tftp" },
+    ftp: { name: tr("Serveur FTP"), icon: "ftp", desc: tr("Partage de fichiers FTP, avec compte ou anonyme"), scheme: "ftp" },
+    ssh: { name: tr("Serveur SSH/SFTP"), icon: "ssh", desc: tr("Shell de ce poste à distance, et fichiers par SFTP"), scheme: "ssh" },
+    telnet: { name: tr("Serveur Telnet"), icon: "telnet", desc: tr("Shell de ce poste par Telnet (non chiffré : réseau local uniquement)"), scheme: "telnet" },
+    iperf: { name: tr("Serveur Iperf"), icon: "scan", desc: tr("Mesure du débit réseau avec un client iperf3 (TCP)"), scheme: "iperf3" },
+    vnc: { name: tr("Serveur VNC"), icon: "vnc", desc: tr("Partage l'écran de ce poste avec une visionneuse VNC (affichage seul ou prise de contrôle)"), scheme: "vnc" },
   };
   const ORDER: ServerKind[] = ["http", "tftp", "ftp", "ssh", "telnet", "iperf", "vnc"];
 
@@ -57,8 +58,8 @@
   async function save() {
     if (!edit) return;
     error = "";
-    if (!edit.port || edit.port < 1 || edit.port > 65535) return (error = "Port invalide (1 à 65535).");
-    if ((edit.kind === "ftp" || edit.kind === "ssh" || edit.kind === "telnet") && !edit.user.trim()) return (error = "Indique le nom d'utilisateur.");
+    if (!edit.port || edit.port < 1 || edit.port > 65535) return (error = tr("Port invalide (1 à 65535)."));
+    if ((edit.kind === "ftp" || edit.kind === "ssh" || edit.kind === "telnet") && !edit.user.trim()) return (error = tr("Indique le nom d'utilisateur."));
     saving = true;
     try {
       await api.serverSave($state.snapshot(edit) as ServerConfig, password || undefined);
@@ -74,7 +75,7 @@
 
   async function browse() {
     if (!edit) return;
-    const d = await open({ directory: true, title: "Dossier partagé", defaultPath: sel?.root });
+    const d = await open({ directory: true, title: tr("Dossier partagé"), defaultPath: sel?.root });
     if (typeof d === "string") {
       edit.root = d;
       dirty = true;
@@ -94,7 +95,7 @@
     });
   }
 
-  const time = (t: number) => new Date(t).toLocaleTimeString("fr-FR");
+  const time = (t: number) => new Date(t).toLocaleTimeString(locale());
   const uptime = (s: ServerStatus) => {
     const sec = Math.max(0, Math.floor((Date.now() - s.started) / 1000));
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
@@ -108,9 +109,9 @@
   });
 </script>
 
-<Modal title="Serveurs intégrés" onclose={() => (app.showServers = false)} width="940px">
+<Modal title={tr("Serveurs intégrés")} onclose={() => (app.showServers = false)} width="940px">
   <div class="layout">
-    <div class="list" role="listbox" aria-label="Serveurs">
+    <div class="list" role="listbox" aria-label={tr("Serveurs")}>
       {#each ORDER as k (k)}
         {@const s = app.servers.find((x) => x.config.kind === k)}
         <div
@@ -129,9 +130,9 @@
             <div class="st">
               <span class="led" class:run={s?.running}></span>
               {#if s?.running}
-                port {s.port}{s.clients ? ` · ${s.clients} client(s)` : ""}
+                {tr("port {port}", { port: s.port })}{s.clients ? " · " + tr("{n} client(s)", { n: s.clients }) : ""}
               {:else}
-                arrêté
+                {tr("arrêté")}
               {/if}
             </div>
           </div>
@@ -139,15 +140,15 @@
             class="sw"
             class:run={s?.running}
             disabled={busy === k}
-            title={s?.running ? "Arrêter" : "Démarrer"}
-            aria-label={(s?.running ? "Arrêter " : "Démarrer ") + META[k].name}
+            title={s?.running ? tr("Arrêter") : tr("Démarrer")}
+            aria-label={(s?.running ? tr("Arrêter") : tr("Démarrer")) + " " + META[k].name}
             onclick={(e) => toggle(k, e)}
           >
             <span class="knob"></span>
           </button>
         </div>
       {/each}
-      <p class="hint">Les serveurs partagent un dossier de ce poste. Ils s'arrêtent à la fermeture d'Orbiterm.</p>
+      <p class="hint">{tr("Les serveurs partagent un dossier de ce poste. Ils s'arrêtent à la fermeture d'Orbiterm.")}</p>
     </div>
 
     <div class="detail">
@@ -160,102 +161,102 @@
           </div>
           <button class="primary go" class:stop={sel.running} disabled={busy !== null} onclick={() => toggle(sel.config.kind)}>
             <Icon name={sel.running ? "stop" : "play"} size={16} />
-            {sel.running ? "Arrêter" : "Démarrer"}
+            {sel.running ? tr("Arrêter") : tr("Démarrer")}
           </button>
         </div>
 
         {#if sel.running}
           <div class="access">
-            <div><b>En service</b> depuis {uptime(sel)} · {sel.total} connexion(s)</div>
+            <div><b>{tr("En service")}</b> {tr("depuis {time} · {n} connexion(s)", { time: uptime(sel), n: sel.total })}</div>
             {#each urls(sel) as u (u)}<code>{u}</code>{/each}
           </div>
         {/if}
 
         <div class="form" oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
-          <label for="sp">Port</label>
+          <label for="sp">{tr("Port")}</label>
           <input id="sp" type="number" min="1" max="65535" bind:value={edit.port} />
 
           {#if edit.kind !== "iperf" && edit.kind !== "vnc"}
-            <label for="sr">{edit.kind === "telnet" ? "Dossier de départ" : "Dossier partagé"}</label>
+            <label for="sr">{edit.kind === "telnet" ? tr("Dossier de départ") : tr("Dossier partagé")}</label>
             <span class="row">
               <input id="sr" bind:value={edit.root} placeholder={sel.root} spellcheck="false" />
-              <button title="Choisir le dossier" onclick={browse}><Icon name="folder_open" size={16} /></button>
+              <button title={tr("Choisir le dossier")} onclick={browse}><Icon name="folder_open" size={16} /></button>
             </span>
           {/if}
 
           <span></span>
-          <label class="chk"><input type="checkbox" bind:checked={edit.local_only} /> Accessible depuis ce poste uniquement (127.0.0.1)</label>
+          <label class="chk"><input type="checkbox" bind:checked={edit.local_only} /> {tr("Accessible depuis ce poste uniquement (127.0.0.1)")}</label>
 
           {#if edit.kind === "tftp" || edit.kind === "ftp" || edit.kind === "ssh"}
             <span></span>
-            <label class="chk"><input type="checkbox" bind:checked={edit.writable} /> Autoriser l'envoi et la modification de fichiers</label>
+            <label class="chk"><input type="checkbox" bind:checked={edit.writable} /> {tr("Autoriser l'envoi et la modification de fichiers")}</label>
           {/if}
 
           {#if edit.kind === "http"}
             <span></span>
-            <label class="chk"><input type="checkbox" bind:checked={edit.listing} /> Afficher le contenu des dossiers (sans index.html)</label>
+            <label class="chk"><input type="checkbox" bind:checked={edit.listing} /> {tr("Afficher le contenu des dossiers (sans index.html)")}</label>
           {/if}
 
           {#if edit.kind === "ftp" || edit.kind === "ssh" || edit.kind === "telnet"}
-            <label for="su">Utilisateur</label>
+            <label for="su">{tr("Utilisateur")}</label>
             <input id="su" bind:value={edit.user} spellcheck="false" autocomplete="off" />
-            <label for="spw">Mot de passe</label>
+            <label for="spw">{tr("Mot de passe")}</label>
             <span class="row">
               <input id="spw" type="password" bind:value={password} autocomplete="new-password"
-                placeholder={sel.has_password ? "•••••••• (enregistré — laisser vide pour le garder)" : "à définir"} />
+                placeholder={sel.has_password ? tr("•••••••• (enregistré — laisser vide pour le garder)") : tr("à définir")} />
             </span>
           {/if}
 
           {#if edit.kind === "vnc"}
             <span></span>
-            <label class="chk"><input type="checkbox" bind:checked={edit.writable} /> Autoriser la prise de contrôle (clavier et souris)</label>
-            <label for="vpw">Mot de passe</label>
+            <label class="chk"><input type="checkbox" bind:checked={edit.writable} /> {tr("Autoriser la prise de contrôle (clavier et souris)")}</label>
+            <label for="vpw">{tr("Mot de passe")}</label>
             <span class="row">
               <input id="vpw" type="password" bind:value={password} autocomplete="new-password" maxlength="8"
-                placeholder={sel.has_password ? "•••••••• (enregistré — laisser vide pour le garder)" : "à définir (8 caractères au plus)"} />
+                placeholder={sel.has_password ? tr("•••••••• (enregistré — laisser vide pour le garder)") : tr("à définir (8 caractères au plus)")} />
             </span>
           {/if}
 
           {#if edit.kind === "ftp"}
             <span></span>
-            <label class="chk"><input type="checkbox" bind:checked={edit.anonymous} /> Accès anonyme (utilisateur « anonymous »)</label>
+            <label class="chk"><input type="checkbox" bind:checked={edit.anonymous} /> {tr("Accès anonyme (utilisateur « anonymous »)")}</label>
           {/if}
 
           {#if edit.kind === "ssh"}
-            <label for="sak">Clés publiques autorisées</label>
+            <label for="sak">{tr("Clés publiques autorisées")}</label>
             <textarea id="sak" class="keys" rows="3" bind:value={edit.authorized_keys} spellcheck="false"
-              placeholder="Une clé par ligne (format authorized_keys : ssh-ed25519 AAAA… commentaire). Avec une clé, le mot de passe devient facultatif."></textarea>
+              placeholder={tr("Une clé par ligne (format authorized_keys : ssh-ed25519 AAAA… commentaire). Avec une clé, le mot de passe devient facultatif.")}></textarea>
           {/if}
 
           {#if edit.kind === "ssh" || edit.kind === "telnet"}
-            <label for="ssh-shell">Shell proposé</label>
+            <label for="ssh-shell">{tr("Shell proposé")}</label>
             <select id="ssh-shell" bind:value={edit.shell}>
-              <option value="">Par défaut ({app.shells[0]?.label ?? "système"})</option>
+              <option value="">{tr("Par défaut ({name})", { name: app.shells[0]?.label ?? tr("système") })}</option>
               {#each app.shells as sh (sh.id)}<option value={sh.id}>{sh.label}</option>{/each}
             </select>
           {/if}
 
           <span></span>
-          <label class="chk"><input type="checkbox" bind:checked={edit.autostart} /> Démarrer avec Orbiterm</label>
+          <label class="chk"><input type="checkbox" bind:checked={edit.autostart} /> {tr("Démarrer avec Orbiterm")}</label>
         </div>
 
         <div class="savebar">
           {#if error}<span class="error">{error}</span>{/if}
           <span class="grow"></span>
-          {#if dirty}<span class="muted">Modifications non enregistrées{sel.running ? " (le serveur redémarrera)" : ""}</span>{/if}
-          <button onclick={load} disabled={!dirty || saving}>Annuler</button>
-          <button class="primary" onclick={save} disabled={!dirty || saving}>Enregistrer</button>
+          {#if dirty}<span class="muted">{tr("Modifications non enregistrées")}{sel.running ? tr(" (le serveur redémarrera)") : ""}</span>{/if}
+          <button onclick={load} disabled={!dirty || saving}>{tr("Annuler")}</button>
+          <button class="primary" onclick={save} disabled={!dirty || saving}>{tr("Enregistrer")}</button>
         </div>
 
         <div class="loghead">
-          <span>Journal d'activité</span>
-          <button class="small" onclick={() => api.serverClearLog(sel.config.kind).then(() => app.refreshServers())}>Effacer</button>
+          <span>{tr("Journal d'activité")}</span>
+          <button class="small" onclick={() => api.serverClearLog(sel.config.kind).then(() => app.refreshServers())}>{tr("Effacer")}</button>
         </div>
         <div class="log" bind:this={logBox} data-log>
           {#each sel.log as l, i (i)}
             <div><span class="t">{time(l.t)}</span> {l.msg}</div>
           {:else}
-            <div class="muted">Aucune activité.</div>
+            <div class="muted">{tr("Aucune activité.")}</div>
           {/each}
         </div>
       {/if}
@@ -263,7 +264,7 @@
   </div>
 
   {#snippet actions()}
-    <button class="primary dlg" onclick={() => (app.showServers = false)}>Fermer</button>
+    <button class="primary dlg" onclick={() => (app.showServers = false)}>{tr("Fermer")}</button>
   {/snippet}
 </Modal>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./i18n.svelte";
   // Text editor tab (like the editor built into the original): local files, or remote
   // files opened from the SFTP / FTP browser and sent back to the server on save.
   import { onMount } from "svelte";
@@ -79,7 +80,7 @@
   }
 
   async function reload() {
-    if (tab.dirty && !(await app.confirm("Abandonner les modifications et relire le fichier ?"))) return;
+    if (tab.dirty && !(await app.confirm(tr("Abandonner les modifications et relire le fichier ?")))) return;
     await load();
   }
 
@@ -89,8 +90,8 @@
     let target = path;
     let targetConn = conn;
     if (as || !target) {
-      const name = target.split(/[\\/]/).pop() || "nouveau.txt";
-      const picked = await saveDialog({ defaultPath: conn ? name : target || name, title: "Enregistrer sous" });
+      const name = target.split(/[\\/]/).pop() || tr("nouveau.txt");
+      const picked = await saveDialog({ defaultPath: conn ? name : target || name, title: tr("Enregistrer sous") });
       if (!picked) return false;
       target = picked;
       targetConn = "";
@@ -108,14 +109,14 @@
         tab.title = tab.session.name = target.split(/[\\/]/).pop() || target;
         await detectLanguage(tab.title);
       }
-      info = targetConn ? `Enregistré et envoyé sur le serveur (${source || "distant"})` : "Enregistré";
+      info = targetConn ? tr("Enregistré et envoyé sur le serveur ({where})", { where: source || tr("distant") }) : tr("Enregistré");
       setTimeout(() => (info = ""), 2500);
       return true;
     } catch (e) {
       const m = asApiError(e).message;
       error = targetConn
-        ? `Échec de l'envoi sur le serveur : ${m}. « Enregistrer sous » garde une copie locale.`
-        : `Échec de l'enregistrement : ${m}`;
+        ? tr("Échec de l'envoi sur le serveur : {msg}. « Enregistrer sous » garde une copie locale.", { msg: m })
+        : tr("Échec de l'enregistrement : {msg}", { msg: m });
       return false;
     } finally {
       saving = false;
@@ -184,28 +185,28 @@
 
 <div class="editor" data-editor={tab.key}>
   <div class="bar">
-    <button title="Enregistrer (Ctrl+S)" onclick={() => save()} disabled={saving || loading}><Icon name="save" size={15} /> Enregistrer</button>
-    <button title="Enregistrer sous… (Ctrl+Maj+S) — fichier local" onclick={() => save(true)} disabled={saving || loading}>Enregistrer sous…</button>
-    <button title="Relire le fichier" onclick={reload} disabled={!path || loading}><Icon name="refresh" size={15} /></button>
+    <button title={tr("Enregistrer (Ctrl+S)")} onclick={() => save()} disabled={saving || loading}><Icon name="save" size={15} /> {tr("Enregistrer")}</button>
+    <button title={tr("Enregistrer sous… (Ctrl+Maj+S) — fichier local")} onclick={() => save(true)} disabled={saving || loading}>{tr("Enregistrer sous…")}</button>
+    <button title={tr("Relire le fichier")} onclick={reload} disabled={!path || loading}><Icon name="refresh" size={15} /></button>
     <span class="sep"></span>
-    <button title="Rechercher / remplacer (Ctrl+F)" onclick={() => run(openSearchPanel)}><Icon name="search" size={15} /></button>
-    <button title="Aller à la ligne (Ctrl+G)" onclick={() => run(gotoLine)}>Ligne…</button>
-    <button title="Retour à la ligne automatique" class:on={wrap} onclick={toggleWrap}>Retour à la ligne</button>
+    <button title={tr("Rechercher / remplacer (Ctrl+F)")} onclick={() => run(openSearchPanel)}><Icon name="search" size={15} /></button>
+    <button title={tr("Aller à la ligne (Ctrl+G)")} onclick={() => run(gotoLine)}>{tr("Ligne…")}</button>
+    <button title={tr("Retour à la ligne automatique")} class:on={wrap} onclick={toggleWrap}>{tr("Retour à la ligne")}</button>
     <span class="where" title={path}>
       {#if conn}<Icon name="sftp" size={13} /> {source ? `${source} : ` : ""}{:else if path}<Icon name="folder" size={13} />{/if}
-      {path || "Nouveau fichier (pas encore enregistré)"}
+      {path || tr("Nouveau fichier (pas encore enregistré)")}
     </span>
   </div>
   {#if error}<div class="msg err">{error}</div>{/if}
   <div class="host" class:busy={loading} bind:this={host}></div>
   <div class="status">
-    <span>Ligne {pos.line}, col. {pos.col}{pos.sel ? ` (${pos.sel} sélectionné${pos.sel > 1 ? "s" : ""})` : ""}</span>
-    <span class="grow">{loading ? "Lecture…" : saving ? "Enregistrement…" : info || (tab.dirty ? "Modifié" : "")}</span>
+    <span>{tr("Ligne {l}, col. {c}", { l: pos.line, c: pos.col })}{pos.sel ? " " + tr("({n} sélectionné(s))", { n: pos.sel }) : ""}</span>
+    <span class="grow">{loading ? tr("Lecture…") : saving ? tr("Enregistrement…") : info || (tab.dirty ? tr("Modifié") : "")}</span>
     <span>{langName}</span>
-    <span title="Encodage du fichier (conservé à l'enregistrement)">{ENC[file.encoding]}</span>
-    <select title="Fins de ligne" value={file.crlf ? "crlf" : "lf"} onchange={(e) => setEol(e.currentTarget.value === "crlf")}>
-      <option value="lf">LF (Unix)</option>
-      <option value="crlf">CRLF (Windows)</option>
+    <span title={tr("Encodage du fichier (conservé à l'enregistrement)")}>{ENC[file.encoding]}</span>
+    <select title={tr("Fins de ligne")} value={file.crlf ? "crlf" : "lf"} onchange={(e) => setEol(e.currentTarget.value === "crlf")}>
+      <option value="lf">{tr("LF (Unix)")}</option>
+      <option value="crlf">{tr("CRLF (Windows)")}</option>
     </select>
   </div>
 </div>

@@ -38,7 +38,7 @@ pub fn host_key(dir: &Path) -> std::io::Result<PrivateKey> {
 
 pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> std::io::Result<(JoinHandle<()>, u16)> {
     let key = host_key(&ctx.config_dir)?;
-    ctx.log.log(format!("Empreinte de la clé d'hôte : {}", key.public_key().fingerprint(Default::default())));
+    ctx.log.log(tr!("Empreinte de la clé d'hôte : {}", "Host key fingerprint: {}", key.public_key().fingerprint(Default::default())));
     let config = Arc::new(russh::server::Config {
         auth_rejection_time: Duration::from_secs(1),
         auth_rejection_time_initial: Some(Duration::from_secs(0)),
@@ -48,7 +48,7 @@ pub async fn start(addr: SocketAddr, ctx: Ctx, stop: oneshot::Receiver<()>) -> s
     });
     let authorized = Arc::new(ctx.cfg.authorized_keys());
     if !authorized.is_empty() {
-        ctx.log.log(format!("{} clé(s) publique(s) autorisée(s)", authorized.len()));
+        ctx.log.log(tr!("{} clé(s) publique(s) autorisée(s)", "{} authorised public key(s)", authorized.len()));
     }
     let listener = TcpListener::bind(addr).await?;
     let port = listener.local_addr()?.port();
@@ -107,7 +107,7 @@ impl Drop for Sshd {
             p.kill();
         }
         if let Some(u) = &self.user {
-            self.ctx.log.log(format!("{} ({u}) déconnecté", self.peer.ip()));
+            self.ctx.log.log(tr!("{} ({u}) déconnecté", "{} ({u}) disconnected", self.peer.ip()));
         }
     }
 }
@@ -142,10 +142,10 @@ impl Sshd {
         let ok = !self.ctx.password.is_empty() && user == self.ctx.cfg.user && password == self.ctx.password;
         if ok {
             self.user = Some(user.to_string());
-            self.ctx.log.log(format!("{} connecté en tant que {user}", self.peer.ip()));
+            self.ctx.log.log(tr!("{} connecté en tant que {user}", "{} signed in as {user}", self.peer.ip()));
             Auth::Accept
         } else {
-            self.ctx.log.log(format!("{} connexion refusée pour « {user} »", self.peer.ip()));
+            self.ctx.log.log(tr!("{} connexion refusée pour « {user} »", "{} sign-in refused for “{user}”", self.peer.ip()));
             Auth::reject()
         }
     }
@@ -196,7 +196,7 @@ impl Sshd {
         ) {
             Ok(p) => p,
             Err(e) => {
-                self.ctx.log.log(format!("shell impossible : {e}"));
+                self.ctx.log.log(tr!("shell impossible : {e}", "cannot start the shell: {e}"));
                 return false;
             }
         };
@@ -249,10 +249,10 @@ impl russh::server::Handler for Sshd {
         if self.key_allowed(user, key.public_key) {
             self.user = Some(user.to_string());
             let fp = key.public_key.fingerprint(Default::default());
-            self.ctx.log.log(format!("{} connecté en tant que {user} (clé {fp})", self.peer.ip()));
+            self.ctx.log.log(tr!("{} connecté en tant que {user} (clé {fp})", "{} signed in as {user} (key {fp})", self.peer.ip()));
             Ok(Auth::Accept)
         } else {
-            self.ctx.log.log(format!("{} clé refusée pour « {user} »", self.peer.ip()));
+            self.ctx.log.log(tr!("{} clé refusée pour « {user} »", "{} key refused for “{user}”", self.peer.ip()));
             Ok(Auth::reject())
         }
     }
@@ -267,7 +267,7 @@ impl russh::server::Handler for Sshd {
             None => Ok(Auth::Partial {
                 name: "".into(),
                 instructions: "".into(),
-                prompts: vec![("Mot de passe : ".into(), false)].into(),
+                prompts: vec![(tr!("Mot de passe : ", "Password: ").into(), false)].into(),
             }),
             Some(mut r) => {
                 let pw = r.next().map(|b| String::from_utf8_lossy(b.as_ref()).into_owned()).unwrap_or_default();
@@ -321,7 +321,7 @@ impl russh::server::Handler for Sshd {
 
     async fn shell_request(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
         let (program, args) = self.shell();
-        self.ctx.log.log(format!("{} ouvre un shell ({})", self.peer.ip(), Path::new(&program).file_name().unwrap_or_default().to_string_lossy()));
+        self.ctx.log.log(tr!("{} ouvre un shell ({})", "{} opens a shell ({})", self.peer.ip(), Path::new(&program).file_name().unwrap_or_default().to_string_lossy()));
         if self.spawn_pty(channel, program, args, session) {
             session.channel_success(channel)?;
         } else {
@@ -332,7 +332,7 @@ impl russh::server::Handler for Sshd {
 
     async fn exec_request(&mut self, channel: ChannelId, data: &[u8], session: &mut Session) -> Result<(), Self::Error> {
         let cmd = String::from_utf8_lossy(data).into_owned();
-        self.ctx.log.log(format!("{} exécute : {cmd}", self.peer.ip()));
+        self.ctx.log.log(tr!("{} exécute : {cmd}", "{} runs: {cmd}", self.peer.ip()));
         let (program, args) = self.command_args(&cmd);
         if self.sizes.contains_key(&channel) {
             // a terminal was requested: run the command in a pseudo-terminal
@@ -356,7 +356,7 @@ impl russh::server::Handler for Sshd {
             Ok(c) => c,
             Err(e) => {
                 session.channel_failure(channel)?;
-                self.ctx.log.log(format!("commande impossible : {e}"));
+                self.ctx.log.log(tr!("commande impossible : {e}", "cannot run the command: {e}"));
                 return Ok(());
             }
         };
@@ -428,11 +428,11 @@ impl russh::server::Handler for Sshd {
         match (name, channel) {
             ("sftp", Some(channel)) => {
                 session.channel_success(channel_id)?;
-                self.ctx.log.log(format!("{} ouvre une session SFTP", self.peer.ip()));
+                self.ctx.log.log(tr!("{} ouvre une session SFTP", "{} opens an SFTP session", self.peer.ip()));
                 let log = self.ctx.log.clone();
                 let ip = self.peer.ip();
                 let sftp = SftpServer::new(self.ctx.root.clone(), self.ctx.cfg.writable)
-                    .with_activity(Arc::new(move |what| log.log(format!("{ip} SFTP : {what}"))));
+                    .with_activity(Arc::new(move |what| log.log(tr!("{ip} SFTP : {what}", "{ip} SFTP: {what}"))));
                 russh_sftp::server::run(channel.into_stream(), sftp).await;
             }
             _ => session.channel_failure(channel_id)?,
@@ -454,7 +454,7 @@ impl russh::server::Handler for Sshd {
         match tokio::time::timeout(Duration::from_secs(10), tokio::net::TcpStream::connect(&target)).await {
             Ok(Ok(mut tcp)) => {
                 reply.accept().await;
-                self.ctx.log.log(format!("{} redirection vers {target}", self.peer.ip()));
+                self.ctx.log.log(tr!("{} redirection vers {target}", "{} forwarding to {target}", self.peer.ip()));
                 self.tasks.spawn(async move {
                     let mut s = channel.into_stream();
                     let _ = tokio::io::copy_bidirectional(&mut tcp, &mut s).await;
