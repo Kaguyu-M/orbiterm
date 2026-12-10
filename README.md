@@ -77,6 +77,9 @@ programs.orbiterm.enable = true;
 ```
 (ou `environment.systemPackages = [ inputs.orbiterm.packages.x86_64-linux.default ];`, ou Home Manager : `home.packages`).
 Essai sans installer : `nix run github:Kaguyu-M/orbiterm`.
+Si Nix répond « experimental Nix feature 'nix-command' is disabled » (réglage par défaut de NixOS), ajouter
+`--extra-experimental-features 'nix-command flakes'` juste après `nix`, ou activer ces fonctions une fois pour toutes
+dans la configuration NixOS : `nix.settings.experimental-features = [ "nix-command" "flakes" ];`.
 
 **NixOS sans flake**, directement dans `/etc/nixos/configuration.nix` :
 ```nix

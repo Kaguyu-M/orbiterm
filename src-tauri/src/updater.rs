@@ -112,14 +112,35 @@ fn mode_of(exe: &std::path::Path, probe: &Probe, latest: Option<&str>) -> Update
 
 const ARCHIVE: &str = "kaguyu-m/orbiterm/archive/";
 
+/// `nix`, with the features its subcommands (`nix profile`, `nix flake`, `nix run`) need when the
+/// Nix configuration does not turn them on: NixOS leaves them off unless
+/// `nix.settings.experimental-features` says otherwise.
+fn nix_cmd(probe: &Probe) -> &'static str {
+    let home = probe.home.trim_end_matches('/');
+    let on = ["/etc/nix/nix.conf".to_string(), format!("{home}/.config/nix/nix.conf")].iter().any(|f| {
+        (probe.read)(f).is_some_and(|t| {
+            t.lines().any(|l| {
+                let l = l.trim_start();
+                (l.starts_with("experimental-features") || l.starts_with("extra-experimental-features")) && l.contains("nix-command") && l.contains("flakes")
+            })
+        })
+    });
+    if on {
+        "nix"
+    } else {
+        "nix --extra-experimental-features 'nix-command flakes'"
+    }
+}
+
 /// Nix: which tool put this copy here (profile, NixOS configuration, Home Manager, `nix run`).
 fn nix_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
     let home = probe.home.trim_end_matches('/');
     let in_profile = [format!("{home}/.nix-profile/manifest.json"), format!("{home}/.local/state/nix/profile/manifest.json")]
         .iter()
         .any(|f| (probe.read)(f).is_some_and(|t| t.contains("orbiterm")));
+    let nix = nix_cmd(probe);
     if in_profile {
-        return m("nix-profile", "nix profile upgrade orbiterm", "");
+        return m("nix-profile", format!("{nix} profile upgrade orbiterm"), "");
     }
     let system = (probe.exists)("/run/current-system/sw/bin/orbiterm") || (probe.exists)(&format!("/etc/profiles/per-user/{}/bin/orbiterm", probe.user));
     if system {
@@ -128,14 +149,14 @@ fn nix_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
     if (probe.exists)(&format!("{home}/.nix-profile/bin/orbiterm")) || (probe.exists)(&format!("{home}/.local/state/nix/profile/bin/orbiterm")) {
         return m(
             "home-manager",
-            "nix flake update orbiterm && home-manager switch",
+            format!("{nix} flake update orbiterm && home-manager switch"),
             tr!(
                 "dans le dossier de votre configuration Home Manager (sans flake : home-manager switch suffit si elle suit la branche main)",
                 "in the folder of your Home Manager configuration (without a flake: home-manager switch is enough if it follows the main branch)"
             ),
         );
     }
-    m("nix-run", "nix run --refresh github:Kaguyu-M/orbiterm", "")
+    m("nix-run", format!("{nix} run --refresh github:Kaguyu-M/orbiterm"), "")
 }
 
 /// NixOS: the archive named in /etc/nixos (configuration without flake) or the flake input.
@@ -185,7 +206,8 @@ fn nixos_mode(probe: &Probe, latest: Option<&str>) -> UpdateMode {
     }
     if (probe.exists)("/etc/nixos/flake.nix") {
         let input = (probe.read)("/etc/nixos/flake.lock").is_some_and(|t| t.contains("\"orbiterm\""));
-        let update = if input { "sudo nix flake update orbiterm" } else { "sudo nix flake update" };
+        let nix = nix_cmd(probe);
+        let update = if input { format!("sudo {nix} flake update orbiterm") } else { format!("sudo {nix} flake update") };
         return m("nixos", format!("cd /etc/nixos && {update} && sudo nixos-rebuild switch"), "");
     }
     m(
@@ -474,14 +496,29 @@ in { imports = [ "${orbiterm}/nix/module.nix" ]; programs.orbiterm.enable = true
         });
         let lock = r#"{ "nodes": { "orbiterm": { "locked": {} } } }"#;
         on(&[SYS, ("/etc/nixos/configuration.nix", "{ }"), ("/etc/nixos/flake.nix", "{ }"), ("/etc/nixos/flake.lock", lock)], |probe| {
+            assert_eq!(
+                nix_mode(probe, Some("1.0.9")).hint,
+                "cd /etc/nixos && sudo nix --extra-experimental-features 'nix-command flakes' flake update orbiterm && sudo nixos-rebuild switch"
+            );
+        });
+        // flakes turned on in the Nix configuration: the plain command
+        let conf = "build-users-group = nixbld\nexperimental-features = nix-command flakes\n";
+        on(&[SYS, ("/etc/nixos/flake.nix", "{ }"), ("/etc/nixos/flake.lock", lock), ("/etc/nix/nix.conf", conf)], |probe| {
             assert_eq!(nix_mode(probe, Some("1.0.9")).hint, "cd /etc/nixos && sudo nix flake update orbiterm && sudo nixos-rebuild switch");
         });
         // Home Manager as a NixOS module: the system is rebuilt
         on(&[("/etc/profiles/per-user/raph/bin/orbiterm", ""), ("/etc/nixos/flake.nix", "{ }")], |probe| {
-            assert_eq!(nix_mode(probe, None).hint, "cd /etc/nixos && sudo nix flake update && sudo nixos-rebuild switch");
+            assert_eq!(
+                nix_mode(probe, None).hint,
+                "cd /etc/nixos && sudo nix --extra-experimental-features 'nix-command flakes' flake update && sudo nixos-rebuild switch"
+            );
         });
         on(&[("/home/raph/.nix-profile/manifest.json", r#"{"elements":{"orbiterm":{}}}"#), SYS], |probe| {
-            assert_eq!(nix_mode(probe, None), m("nix-profile", "nix profile upgrade orbiterm", ""));
+            assert_eq!(nix_mode(probe, None), m("nix-profile", "nix --extra-experimental-features 'nix-command flakes' profile upgrade orbiterm", ""));
+        });
+        let user_conf = ("/home/raph/.config/nix/nix.conf", "experimental-features = nix-command flakes");
+        on(&[("/home/raph/.nix-profile/manifest.json", r#"{"elements":{"orbiterm":{}}}"#), user_conf], |probe| {
+            assert_eq!(nix_mode(probe, None).hint, "nix profile upgrade orbiterm");
         });
         on(&[("/home/raph/.nix-profile/bin/orbiterm", "")], |probe| assert_eq!(nix_mode(probe, None).kind, "home-manager"));
     }

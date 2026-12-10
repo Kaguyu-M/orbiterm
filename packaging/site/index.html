@@ -47,6 +47,7 @@ sudo pacman -Sy orbiterm-bin gst-libav</pre>
 
   <h2>NixOS / Nix</h2>
   <pre>nix profile install github:Kaguyu-M/orbiterm</pre>
+  <p>Si Nix répond « experimental Nix feature 'nix-command' is disabled » (réglage par défaut de NixOS) : <code>nix --extra-experimental-features 'nix-command flakes' profile install github:Kaguyu-M/orbiterm</code>, ou activer ces fonctions dans la configuration NixOS (<code>nix.settings.experimental-features = [ "nix-command" "flakes" ];</code>).</p>
 
   <p>Les mises à jour arrivent ensuite par <code>winget upgrade</code>, <code>scoop update</code>, <code>apt upgrade</code>, <code>dnf upgrade</code>, <code>pacman -Syu</code> ou <code>nix profile upgrade</code>.</p>
   <h2>Signature et intégrité</h2>
