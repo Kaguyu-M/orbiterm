@@ -145,5 +145,6 @@ Base : rapport d'analyse de MobaXterm (`Documents\MobaXterm-Analyse`) et code d'
 27. ✅ (1.0.6) **Toutes les polices libres intégrées** : 16 familles en version Nerd Fonts « Mono » (woff2, licences OFL / Apache / Ubuntu / Bitstream dans `static/fonts`), sous leur nom habituel ; seules Consolas, Lucida Console et Courier New (Microsoft, non redistribuables) viennent du système.
 28. ✅ (1.0.7) **Mises à jour signées** : la liste des empreintes de chaque publication est signée (Ed25519) et vérifiée par la mise à jour intégrée avant tout téléchargement ; audit automatique des dépendances (RustSec, npm) en intégration continue.
 29. ✅ (1.0.8) **Rebonds SSH enchaînés** (syntaxe `ProxyJump`, jusqu’à 8, un mot de passe par rebond dans le trousseau, aussi pour les tunnels et RDP / VNC) et **`~/.ssh/config` en direct** dans l’arbre des sessions (résolu comme OpenSSH, lecture seule, copie possible).
+30. ✅ (1.0.11) **Interface en anglais** (Paramètres → Affichage → Langue ; langue du système par défaut), messages du programme compris ; pointeur de la souris rendu quand l’ordinateur distant s’éteint ; commandes de mise à jour Nix valables sans les flakes activés.
 
 Reste : paquets winget et AUR (en attente de Microsoft et de la réouverture des inscriptions AUR).
