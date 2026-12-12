@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [sveltekit()],
+  // npm test: unit tests of the interface (src/**/*.test.ts), run in Node
+  test: { include: ["src/**/*.test.ts"] },
   // noVNC uses top-level await (supported by WebView2 / WebKitGTK)
   build: { target: "es2022" },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },

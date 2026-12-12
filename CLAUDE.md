@@ -29,6 +29,7 @@ conception : `docs/CONCEPTION.md`.
 npm ci
 npm run check                     # svelte-check (exigé par la CI)
 npm run i18n                      # traductions anglaises complètes (exigé par la CI)
+npm test                          # tests de l'interface, Vitest : src/**/*.test.ts (exigé par la CI)
 npm run build                     # frontend
 cd src-tauri && cargo test --locked   # tests unitaires + bout en bout (exigés par la CI)
 cd src-tauri && cargo clippy --locked --all-targets -- -D warnings   # exigé par la CI (Windows et Linux)

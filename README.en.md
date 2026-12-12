@@ -157,6 +157,7 @@ npm run tauri dev            # run in development mode
 cd src-tauri && cargo test   # unit + end-to-end tests (SSH, SFTP, FTP, VNC, RDP, tunnels, jump host, X11, PTY, Telnet, import, built-in servers, scanner)
 npm run check                # TypeScript/Svelte check
 npm run i18n                 # every interface text has its English translation
+npm test                     # interface unit tests (Vitest)
 npm run tauri build          # installers: .exe (NSIS) on Windows, .deb + .rpm on Linux
 nix build path:.             # Nix package (NixOS), result in ./result
 cargo run --example test_server -- 2222   # test SSH/SFTP server (user test / test)
