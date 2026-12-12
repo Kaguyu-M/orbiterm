@@ -14,6 +14,8 @@ conception : `docs/CONCEPTION.md`.
   l'affichage. Côté Rust, `tr!("français {x}", "English {x}")` (`src-tauri/src/i18n.rs`) pour tout message
   montré dans l'interface ; `AppError` s'affiche dans la langue choisie (`message()`).
   `npm run i18n` vérifie qu'aucune traduction ne manque (exigé par la CI).
+- Docs pour le public en deux langues : `README.md` / `README.en.md`, site `packaging/site/index.html` /
+  `en.html`. Toute modification de l'un se reporte dans l'autre (les autres docs restent en français).
 - Commits : auteur `Kaguyu-M <213601983+Kaguyu-M@users.noreply.github.com>` (adresse noreply : ne jamais
   utiliser d'autre adresse), passé par `git -c user.name=… -c user.email=…` ou la config locale du dépôt.
   Message terminé par la ligne `Co-Authored-By:` de Claude.

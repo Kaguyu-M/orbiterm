@@ -321,7 +321,7 @@ jobs:
           cp dist/*.rpm $site/rpm/
           createrepo_c $site/rpm
           gpg --batch --yes --default-key "$KEYID" --armor --detach-sign $site/rpm/repodata/repomd.xml
-          sed -i "s/@VERSION@/${TAG#v}/g" $site/index.html
+          sed -i "s/@VERSION@/${TAG#v}/g" $site/index.html $site/en.html
           touch $site/.nojekyll
 
       - name: Paquet Arch Linux / Omarchy (dépôt pacman signé)

@@ -1,5 +1,7 @@
 # Orbiterm
 
+**Français** · [English](README.en.md)
+
 Terminal multi-protocoles multiplateforme (Windows + Linux) : onglets, sessions enregistrées, navigateur SFTP, tunnels SSH,
 X11, RDP, VNC, FTP, navigateur web, écran partagé, MultiExec et macros. Application originale dont l'ergonomie s'inspire de MobaXterm.
 Conception : [`docs/CONCEPTION.md`](docs/CONCEPTION.md).
