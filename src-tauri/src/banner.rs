@@ -60,9 +60,26 @@ fn fit(s: &str, max: usize) -> String {
     }
 }
 
+/// Room for the note of an item line ("  • label  :  ✓  (note)").
+const NOTE: usize = 38;
+
+/// A jump host label after `prefix`, continued on the next lines when it is too long: an address
+/// is never cut short.
+fn hop_lines(out: &mut String, prefix: &str, label: &str) {
+    let indent = prefix.chars().count();
+    // `row` writes a space after the border: the text holds WIDTH - 1 characters
+    let room = (WIDTH - 1).saturating_sub(indent).max(1);
+    let chars: Vec<char> = label.chars().collect();
+    for (k, part) in chars.chunks(room).enumerate() {
+        let part: String = part.iter().collect();
+        let line = if k == 0 { format!("{prefix}{part}") } else { format!("{}{part}", " ".repeat(indent)) };
+        row(out, &format!("{SOFT}{line}{RESET}"), &line);
+    }
+}
+
 fn item(out: &mut String, label: &str, on: bool, note: &str) {
     let mark = if on { YES } else { NO };
-    let note = if note.is_empty() { String::new() } else { format!("  ({})", fit(note, 38)) };
+    let note = if note.is_empty() { String::new() } else { format!("  ({})", fit(note, NOTE)) };
     let plain = format!("  • {label:<18}:  ✓{note}");
     row(out, &format!("  • {label:<18}:  {mark}{SOFT}{note}{RESET}"), &plain);
 }
@@ -88,13 +105,21 @@ pub fn render(info: &BannerInfo, x11: X11State) -> String {
     );
     match info.jumps.as_slice() {
         [] => item(&mut out, &tr!("SSH direct", "Direct SSH"), true, ""),
-        [j] => item(&mut out, &tr!("Rebond SSH", "SSH jump host"), true, &format!("via {j}")),
+        [j] => {
+            let via = format!("via {j}");
+            if via.chars().count() <= NOTE {
+                item(&mut out, &tr!("Rebond SSH", "SSH jump host"), true, &via);
+            } else {
+                // too long for the item line: on its own line(s), whole
+                item(&mut out, &tr!("Rebond SSH", "SSH jump host"), true, "");
+                hop_lines(&mut out, "      via ", j);
+            }
+        }
         hops => {
             // a chain: one line per hop, in the order they are crossed, never cut short
             item(&mut out, &tr!("Rebonds SSH", "SSH jump hosts"), true, &tr!("{} rebonds", "{} jump hosts", hops.len()));
             for (i, h) in hops.iter().enumerate() {
-                let line = format!("      {}. {}", i + 1, fit(h, WIDTH - 12));
-                row(&mut out, &format!("{SOFT}{line}{RESET}"), &line);
+                hop_lines(&mut out, &format!("      {}. ", i + 1), h);
             }
         }
     }
@@ -153,7 +178,8 @@ mod tests {
         for x11 in [X11State::Off, X11State::Accepted, X11State::Refused, X11State::BadDisplay] {
             let text = strip(&render(&info, x11));
             let lines: Vec<&str> = text.split("\r\n").filter(|l| !l.is_empty()).collect();
-            assert_eq!(lines.len(), 13);
+            // the long jump host goes on a line of its own
+            assert_eq!(lines.len(), 14);
             for l in &lines {
                 assert_eq!(l.chars().count(), WIDTH + 2, "{l:?}");
             }
@@ -193,7 +219,8 @@ mod tests {
         };
         let text = strip(&render(&info, X11State::Off));
         let lines: Vec<&str> = text.split("\r\n").filter(|l| !l.is_empty()).collect();
-        assert_eq!(lines.len(), 13 + 3);
+        // the long hop takes two lines
+        assert_eq!(lines.len(), 13 + 3 + 1);
         for l in &lines {
             assert_eq!(l.chars().count(), WIDTH + 2, "{l:?}");
         }
@@ -202,8 +229,35 @@ mod tests {
         let b = text.find("2. interne").unwrap();
         let c = text.find("3. operateur@bastion-de-secours").unwrap();
         assert!(a < b && b < c);
+        assert!(squeezed(&text).contains(long), "{text}");
         // a single hop keeps the short form
         let one = BannerInfo { jumps: vec!["admin@bastion".into()], ..info };
         assert!(strip(&render(&one, X11State::Off)).contains("• Rebond SSH        :  ✓  (via admin@bastion)"));
+    }
+
+    /// The text without the borders and spaces of the box: a label continued on the next line reads whole.
+    fn squeezed(text: &str) -> String {
+        text.split("\r\n").map(|l| l.trim_matches(|c| c == '│' || c == ' ')).collect::<Vec<_>>().concat()
+    }
+
+    #[test]
+    fn a_long_single_hop_is_not_cut() {
+        let hop = "administrateur@passerelle-avec-un-nom-assez-long.exemple.org:2222";
+        let info = BannerInfo {
+            user: "root".into(),
+            host: "cible".into(),
+            port: 22,
+            jumps: vec![hop.into()],
+            compression: false,
+            sftp_browser: false,
+            agent_forward: false,
+        };
+        let text = strip(&render(&info, X11State::Off));
+        assert!(!text.contains('…'), "{text}");
+        assert!(text.contains("• Rebond SSH        :  ✓"));
+        assert!(squeezed(&text).contains(&format!("via {hop}")), "{text}");
+        for l in text.split("\r\n").filter(|l| !l.is_empty()) {
+            assert_eq!(l.chars().count(), WIDTH + 2, "{l:?}");
+        }
     }
 }
