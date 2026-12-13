@@ -1,4 +1,4 @@
-// Typed wrappers around the Rust commands (see src-tauri/src/commands.rs).
+// Typed wrappers around the Rust commands (see src-tauri/src/commands/).
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "./i18n.svelte";
 

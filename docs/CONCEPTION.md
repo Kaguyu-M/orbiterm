@@ -41,7 +41,7 @@ macros, monitoring distant, import de MobaXterm.ini / PuTTY, RDP/VNC, serveurs i
 └────────┼─────────────────────────────────┼────────────────────────────────┘
          ▼                                 │
 ┌──────────────────────── Backend Rust (Tauri) ─────────────────────────────┐
-│ commands.rs ── SessionStore (TOML)    SecretStore (keyring)               │
+│ commands/   ── SessionStore (TOML)    SecretStore (keyring)               │
 │            ── ConnectionManager: HashMap<ConnId, SshConnection>           │
 │                   SshConnection = russh client Handle                     │
 │                     ├─ canal "shell" + PTY  → flux vers l'UI              │
@@ -65,7 +65,7 @@ Les tunnels et le monitoring viendront plus tard comme canaux supplémentaires.
 | `ssh/known_hosts.rs` | Lecture et écriture du fichier `known_hosts` ; vérification : Inconnue / Correspond / Modifiée |
 | `ssh/auth.rs` | Chargement des clés, passphrase, keyboard-interactive |
 | `sftp.rs` | list, stat, mkdir, rename, remove(rec), upload/download en flux avec progression |
-| `commands.rs` | Façade `#[tauri::command]` (voir §4) |
+| `commands/` | Façade `#[tauri::command]`, un fichier par domaine : sessions, connect (ouverture des onglets), views, files, local, tunnels, system (voir §4) |
 | `error.rs` | Type d'erreur unique sérialisable vers l'UI |
 
 ### 3.2 Modèle de données (`sessions.toml`)

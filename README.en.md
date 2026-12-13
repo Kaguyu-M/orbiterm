@@ -220,7 +220,7 @@ src-tauri/src/               Rust backend
   browser.rs                 browser child webviews
   servers/                   built-in HTTP, TFTP, FTP (libunftp), SSH (russh), Telnet, Iperf, VNC servers (vncd.rs + screen.rs: GDI / X11 capture and input); sftp_server.rs
   nettools.rs                port scanner, computer sockets, Wake-on-LAN
-  commands.rs, tools_commands.rs  API exposed to the interface
+  commands/, tools_commands.rs     API exposed to the interface
 src-tauri/examples/                 test SSH/SFTP, FTP, VNC servers; one built-in server alone
 src-tauri/vendor/                   modified IronRDP crates ("Orbiterm patch" markers)
 tools/rdp-test-server/              test RDP server (separate Cargo project)
