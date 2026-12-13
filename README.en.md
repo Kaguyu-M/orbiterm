@@ -199,7 +199,7 @@ src/                         interface (Svelte 5 + xterm.js)
   lib/BrowserView.svelte     browser tab (native child webview)
 src-tauri/src/               Rust backend
   i18n.rs                    language of backend messages (tr! macro)
-  ssh.rs, forward.rs, x11.rs SSH (russh), forwards, X11
+  ssh/, forward.rs, x11.rs   SSH (russh: handler, auth), forwards, X11
   pty.rs, telnet.rs, serial.rs  local terminals, Telnet/Rlogin, serial port
   sftp.rs, known_hosts.rs    SFTP, host keys
   scp.rs                     file browser without SFTP (shell commands + SCP)

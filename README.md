@@ -191,7 +191,7 @@ src/                         interface (Svelte 5 + xterm.js)
   lib/PortScanner.svelte, OpenPorts.svelte, WakeOnLan.svelte  outils réseau
   lib/BrowserView.svelte     onglet navigateur (webview native enfant)
 src-tauri/src/               backend Rust
-  ssh.rs, forward.rs, x11.rs SSH (russh), redirections, X11
+  ssh/, forward.rs, x11.rs   SSH (russh : handler, auth), redirections, X11
   pty.rs, telnet.rs, serial.rs  terminaux locaux, Telnet/Rlogin, port série
   sftp.rs, known_hosts.rs    SFTP, clés d'hôte
   scp.rs                     navigateur de fichiers sans SFTP (commandes du shell + SCP)
