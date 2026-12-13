@@ -168,8 +168,11 @@ cd tools/rdp-test-server && cargo run       # RDP de test sur 3390 (test / test)
 
 ```
 src/                         interface (Svelte 5 + xterm.js)
-  routes/+page.svelte        fenêtre principale : menus, barre d'outils, onglets, écran partagé, dialogues
-  lib/app.svelte.ts          état global (onglets, split, MultiExec, macros, préférences)
+  routes/+page.svelte        fenêtre principale : menus, barre d'outils, onglets, écran partagé, À propos
+  lib/app.svelte.ts          état global (onglets, split, MultiExec, macros)
+  lib/prefs.ts               préférences de l'interface, thèmes, dispositions de l'écran partagé
+  lib/theme.css              thèmes de l'interface et styles communs
+  lib/Prompts.svelte         questions et messages : clé d'hôte, double authentification, confirmation, erreur
   lib/Terminal.svelte        terminal xterm.js relié à une connexion
   lib/Sidebar.svelte         sessions / outils / macros / SFTP
   lib/SessionDialog.svelte   paramètres d'une session

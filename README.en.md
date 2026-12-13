@@ -174,8 +174,11 @@ The code and its comments are in English; the interface texts are written in Fre
 
 ```
 src/                         interface (Svelte 5 + xterm.js)
-  routes/+page.svelte        main window: menus, toolbar, tabs, split screen, dialogs
-  lib/app.svelte.ts          global state (tabs, split, MultiExec, macros, preferences)
+  routes/+page.svelte        main window: menus, toolbar, tabs, split screen, About
+  lib/app.svelte.ts          global state (tabs, split, MultiExec, macros)
+  lib/prefs.ts               interface preferences, themes, split-screen layouts
+  lib/theme.css              interface themes and shared styles
+  lib/Prompts.svelte         questions and messages: host key, two-factor, confirmation, error
   lib/i18n.svelte.ts, i18n-en.ts  interface language, English translations
   lib/Terminal.svelte        xterm.js terminal bound to a connection
   lib/Sidebar.svelte         sessions / tools / macros / SFTP
