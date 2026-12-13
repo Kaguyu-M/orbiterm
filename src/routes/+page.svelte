@@ -30,7 +30,8 @@
   import RdpView from "$lib/RdpView.svelte";
   import RemoteInfo from "$lib/RemoteInfo.svelte";
   import TermBar from "$lib/TermBar.svelte";
-  import { app, HOME, SPLIT_LABELS, type SplitMode, type Tab, UI_THEMES, type UiTheme } from "$lib/app.svelte";
+  import { app, HOME, type Tab } from "$lib/app.svelte";
+  import { SPLIT_LABELS, type SplitMode, UI_THEMES, type UiTheme } from "$lib/prefs";
   import ImportDialog from "$lib/ImportDialog.svelte";
   import PasswordsDialog from "$lib/PasswordsDialog.svelte";
   import SettingsDialog from "$lib/SettingsDialog.svelte";

@@ -28,7 +28,7 @@
   import "@xterm/xterm/css/xterm.css";
   import { api, type TerminalSettings } from "./api";
   import { attach } from "./bus";
-  import type { Prefs } from "./app.svelte";
+  import type { Prefs } from "./prefs";
   import { actionOf } from "./shortcuts";
   import { imageUrl } from "./termbg";
   import { ensureLoaded } from "./fonts";

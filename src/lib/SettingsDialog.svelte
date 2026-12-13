@@ -6,7 +6,8 @@
   import Icon from "./Icon.svelte";
   import { api, type AgentState } from "./api";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { app, DEFAULT_PREFS, UI_THEMES, type Prefs } from "./app.svelte";
+  import { app } from "./app.svelte";
+  import { DEFAULT_PREFS, UI_THEMES, type Prefs } from "./prefs";
   import { ANSI_KEYS, BASE_KEYS, fullColors, parseScheme, themeChoices, withAlpha, type CustomTheme } from "./termthemes";
   import { canonical, familyOf, firstName, fontChoices } from "./fonts";
   import { imageUrl } from "./termbg";
