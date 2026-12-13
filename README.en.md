@@ -208,7 +208,7 @@ src-tauri/src/               Rust backend
   termlog.rs                 session logs (text files)
   config.rs, secrets.rs      sessions.toml (atomic write), system keyring
   importer.rs                session import
-  rdp_client.rs              embedded RDP client (IronRDP) + WebSocket bridge to the tab
+  rdp_client/                embedded RDP client (IronRDP) + WebSocket bridge to the tab: certs, connection, active
   rdp_channels.rs            RDP channels: clipboard (cliprdr) and shared folder (rdpdr)
   rdp_udp.rs, rdp_cache.rs   RDP UDP transport, persistent bitmap cache
   rdp_gpu.rs, gst_h264.rs    graphics pipeline commands for the tab, H.264 decoding by GStreamer (Linux)

@@ -200,7 +200,7 @@ src-tauri/src/               backend Rust
   termlog.rs                 journaux des sessions (fichiers texte)
   config.rs, secrets.rs      sessions.toml (écriture atomique), trousseau du système
   importer.rs                import de sessions
-  rdp_client.rs              client RDP intégré (IronRDP) + pont WebSocket vers l'onglet
+  rdp_client/                client RDP intégré (IronRDP) + pont WebSocket vers l'onglet : certs, connection, active
   rdp_channels.rs            canaux RDP : presse-papiers (cliprdr) et dossier partagé (rdpdr)
   rdp_udp.rs, rdp_cache.rs   transport UDP du RDP, cache d'images persistant
   rdp_gpu.rs, gst_h264.rs    commandes du pipeline graphique pour l'onglet, décodage H.264 par GStreamer (Linux)
