@@ -1,6 +1,6 @@
 [package]
 name = "orbiterm"
-version = "1.0.11"
+version = "1.0.12"
 description = "Orbiterm - SSH terminal & SFTP browser"
 authors = ["Kaguyu-M"]
 license = "MIT"
