@@ -147,5 +147,6 @@ Base : rapport d'analyse de MobaXterm (`Documents\MobaXterm-Analyse`) et code d'
 29. ✅ (1.0.8) **Rebonds SSH enchaînés** (syntaxe `ProxyJump`, jusqu’à 8, un mot de passe par rebond dans le trousseau, aussi pour les tunnels et RDP / VNC) et **`~/.ssh/config` en direct** dans l’arbre des sessions (résolu comme OpenSSH, lecture seule, copie possible).
 30. ✅ (1.0.11) **Interface en anglais** (Paramètres → Affichage → Langue ; langue du système par défaut), messages du programme compris ; pointeur de la souris rendu quand l’ordinateur distant s’éteint ; commandes de mise à jour Nix valables sans les flakes activés.
 31. ✅ (1.0.12) **README et page d’installation en anglais** ; adresse de rebond longue jamais coupée dans l’encadré SSH ; tests automatiques de l’interface (Vitest) ; gros fichiers du code découpés par domaine.
+32. ✅ (1.0.13) **Barre de connexion RDP déplaçable** en plein écran, comme mstsc : glissée le long du bord, ou sur un autre écran pour y passer le plein écran ; double-clic pour quitter le plein écran ; bouton Réduire réparé.
 
 Reste : paquets winget et AUR (en attente de Microsoft et de la réouverture des inscriptions AUR).
