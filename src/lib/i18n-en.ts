@@ -447,6 +447,7 @@ export const EN: Record<string, string> = {
   "Dossier vide": "Empty folder",
   "Ctrl / Maj + clic : sélection multiple. Glisse un fichier vers le volet distant pour l'envoyer, ou depuis le volet distant pour le télécharger ici": "Ctrl / Shift + click: multiple selection. Drag a file to the remote pane to upload it, or from the remote pane to download it here",
   "Épingler la barre": "Pin the bar",
+  "Glisser pour déplacer la barre, ou vers un autre écran pour y passer le plein écran ; double-clic : quitter le plein écran": "Drag to move the bar, or onto another screen to take the full screen there; double-click: leave full screen",
   "Images par seconde, débit réseau, codage de l'image": "Frames per second, network throughput, image encoding",
   "raccourcis → distant": "shortcuts → remote",
   "Envoyer Ctrl+Alt+Suppr": "Send Ctrl+Alt+Del",

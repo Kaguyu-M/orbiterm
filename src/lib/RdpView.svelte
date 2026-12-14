@@ -27,7 +27,7 @@
   // Embedded RDP session: the remote desktop drawn in a canvas, fed by the backend (IronRDP).
   import { clipRead, clipWrite } from "./clipboard";
   import { onMount } from "svelte";
-  import { availableMonitors, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
+  import { availableMonitors, currentMonitor, cursorPosition, getCurrentWindow, monitorFromPoint, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
   import Icon from "./Icon.svelte";
   import { api, IS_WINDOWS, RDP_KEYS_DEFAULT, type Session } from "./api";
   import { listen } from "@tauri-apps/api/event";
@@ -606,6 +606,52 @@
     await getCurrentWindow().minimize().catch(() => {});
   }
 
+  // Moving the bar, as in mstsc: dragged along the top edge, it stays where it is left;
+  // released over another monitor, the full screen goes to that monitor.
+  let barX = $state(0);
+  let fsbar: HTMLDivElement | undefined = $state();
+  let drag: { x: number; from: number } | null = $state(null);
+  function barDown(e: PointerEvent) {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button") || !fsbar) return;
+    e.preventDefault();
+    drag = { x: e.clientX, from: barX };
+    fsbar.setPointerCapture(e.pointerId);
+    clearTimeout(barTimer);
+  }
+  function barMove(e: PointerEvent) {
+    if (!drag || !fsbar) return;
+    const room = Math.max(0, (fsbar.parentElement!.clientWidth - fsbar.offsetWidth) / 2 - 8);
+    barX = Math.max(-room, Math.min(room, drag.from + e.clientX - drag.x));
+  }
+  async function barUp(e: PointerEvent) {
+    if (!drag) return;
+    drag = null;
+    fsbar?.releasePointerCapture(e.pointerId);
+    // a session spread over every monitor already covers them all
+    if (!multimon) await toMonitorUnderCursor().catch(() => {});
+  }
+  async function toMonitorUnderCursor() {
+    const c = await cursorPosition();
+    const [there, here] = await Promise.all([monitorFromPoint(c.x, c.y), currentMonitor()]);
+    if (!there || !here || (there.position.x === here.position.x && there.position.y === here.position.y)) return;
+    const w = getCurrentWindow();
+    await w.setFullscreen(false);
+    await new Promise((r) => setTimeout(r, 100));
+    // maximized again on the new monitor: leaving full screen there gives the usual window
+    const max = await w.isMaximized();
+    if (max) await w.unmaximize();
+    await w.setPosition(new PhysicalPosition(there.position.x + 40, there.position.y + 40));
+    if (max) await w.maximize();
+    await w.setFullscreen(true);
+    barX = 0;
+    peekBar();
+    setTimeout(() => {
+      layout();
+      requestFit();
+      canvas.focus();
+    }, 250);
+  }
+
   async function toggleFull() {
     full = !full;
     if (full) peekBar();
@@ -623,7 +669,22 @@
   {#if full}
     <!-- full screen: connection bar like Windows Remote Desktop's, revealed at the top edge -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="fsbar" class:shown={pinned || barShown} data-rdp-fsbar onmouseenter={() => clearTimeout(barTimer)} onmouseleave={() => !pinned && peekBar(600)}>
+    <div
+      class="fsbar"
+      class:shown={pinned || barShown}
+      class:dragging={!!drag}
+      style:--dx="{barX}px"
+      bind:this={fsbar}
+      title={tr("Glisser pour déplacer la barre, ou vers un autre écran pour y passer le plein écran ; double-clic : quitter le plein écran")}
+      data-rdp-fsbar
+      onmouseenter={() => clearTimeout(barTimer)}
+      onmouseleave={() => !pinned && !drag && peekBar(600)}
+      onpointerdown={barDown}
+      onpointermove={barMove}
+      onpointerup={barUp}
+      onpointercancel={barUp}
+      ondblclick={(e) => !(e.target as HTMLElement).closest("button") && toggleFull()}
+    >
       <button class="ico" class:on={pinned} title={pinned ? tr("Ne plus épingler la barre") : tr("Épingler la barre")} aria-label={tr("Épingler la barre")} onclick={() => { pinned = !pinned; canvas.focus(); }} data-rdp-pin>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6z" /><path d="M8 8.5V14" /></svg>
       </button>
@@ -642,7 +703,7 @@
       </button>
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="fsedge" onmouseenter={() => peekBar()}></div>
+    <div class="fsedge" style:--dx="{barX}px" onmouseenter={() => peekBar()}></div>
   {/if}
   <div class="bar">
     <Icon name="rdp" size={16} />
@@ -767,17 +828,29 @@
     border-top: none;
     border-radius: 0 0 6px 6px;
     box-shadow: 0 2px 8px var(--shadow);
-    transform: translate(-50%, -100%);
+    transform: translate(calc(-50% + var(--dx, 0px)), -100%);
     transition: transform 0.15s;
+    cursor: grab;
+    user-select: none;
   }
   .fsbar.shown {
-    transform: translate(-50%, 0);
+    transform: translate(calc(-50% + var(--dx, 0px)), 0);
   }
+  .fsbar.dragging {
+    transition: none;
+  }
+  .fsbar:active {
+    cursor: grabbing;
+  }
+  .fsbar button {
+    cursor: default;
+  }
+  /* the edge that reveals the bar follows it */
   .fsedge {
     position: absolute;
     top: 0;
-    left: 25%;
-    right: 25%;
+    left: calc(25% + var(--dx, 0px));
+    right: calc(25% - var(--dx, 0px));
     height: 3px;
     z-index: 2;
   }
