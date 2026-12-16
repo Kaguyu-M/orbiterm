@@ -1,13 +1,13 @@
 {
-    "version": "1.0.13",
+    "version": "1.0.14",
     "description": "Terminal et client d'accès distant tout-en-un (SSH, SFTP, RDP, VNC, Telnet, série, FTP, outils réseau)",
     "homepage": "https://github.com/Kaguyu-M/orbiterm",
     "license": "MIT",
     "notes": "Nécessite Microsoft Edge WebView2 (présent sur Windows 10/11 à jour).",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Kaguyu-M/orbiterm/releases/download/v1.0.13/Orbiterm_1.0.13_x64_portable.zip",
-            "hash": "72a9575a9118996bb026e0022e2b5540a070dc3ff667c442334c837631299b71"
+            "url": "https://github.com/Kaguyu-M/orbiterm/releases/download/v1.0.14/Orbiterm_1.0.14_x64_portable.zip",
+            "hash": "0395031d2370537c39e0311f32004c55565691f8d5d31c8d43a9eab23554ec46"
         }
     },
     "bin": "orbiterm.exe",
