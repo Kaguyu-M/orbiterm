@@ -1,5 +1,10 @@
 # Orbiterm
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="static/orbiterm-lockup-dark.svg">
+  <img src="static/orbiterm-lockup-light.svg" alt="Orbiterm" width="300">
+</picture>
+
 [Français](README.md) · **English**
 
 Cross-platform multi-protocol terminal (Windows + Linux): tabs, saved sessions, SFTP browser, SSH tunnels,

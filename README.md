@@ -1,5 +1,10 @@
 # Orbiterm
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="static/orbiterm-lockup-dark.svg">
+  <img src="static/orbiterm-lockup-light.svg" alt="Orbiterm" width="300">
+</picture>
+
 **Français** · [English](README.en.md)
 
 Terminal multi-protocoles multiplateforme (Windows + Linux) : onglets, sessions enregistrées, navigateur SFTP, tunnels SSH,
