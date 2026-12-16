@@ -21,7 +21,8 @@
   import RemoteInfo from "$lib/RemoteInfo.svelte";
   import TermBar from "$lib/TermBar.svelte";
   import { app, HOME, type Tab } from "$lib/app.svelte";
-  import { SPLIT_LABELS, type SplitMode, UI_THEMES, type UiTheme } from "$lib/prefs";
+  import { SPLIT_LABELS, type SplitMode } from "$lib/prefs";
+  import { UI_THEMES, otherForm, otherTone, themeOf, type UiTheme } from "$lib/themes";
   import ImportDialog from "$lib/ImportDialog.svelte";
   import PasswordsDialog from "$lib/PasswordsDialog.svelte";
   import SettingsDialog from "$lib/SettingsDialog.svelte";
@@ -47,6 +48,8 @@
   import pkg from "../../package.json";
   // after the components: the global styles keep coming after theirs, as when they were in <style>
   import "$lib/theme.css";
+  import "$lib/modern-base.css";
+  import "$lib/modern.css";
   const VERSION = pkg.version;
   let upd: { state: "idle" | "checking" | "done" | "error"; info?: UpdateInfo; msg?: string } = $state({ state: "idle" });
   /** version compared with the publications (tests may pretend to run an older one) */
@@ -93,13 +96,18 @@
     await w.setFullscreen(!(await w.isFullscreen()));
   }
   function toggleDark() {
-    // the grey themes switch between themselves, the others between crème and brun
-    const cur = app.prefs.uiTheme;
-    if (cur === "graphite") app.prefs.uiTheme = "graphite-light";
-    else if (cur === "graphite-light") app.prefs.uiTheme = "graphite";
-    else app.prefs.uiTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    app.savePrefs();
+    setUiTheme(otherTone(app.prefs.uiTheme, theme.dark));
   }
+  // switching the form and back returns to the same theme, violet included
+  let before: UiTheme | null = null;
+  function switchForm() {
+    const cur = app.prefs.uiTheme;
+    const to = before && otherForm(before) === cur ? before : otherForm(cur);
+    before = cur;
+    setUiTheme(to);
+  }
+  /** modern form: the menus open from the icon rail */
+  let menuShown = $state(false);
   function setUiTheme(id: UiTheme) {
     app.prefs.uiTheme = id;
     app.savePrefs();
@@ -150,12 +158,13 @@
       ...splitItems(),
       { sep: true },
       { label: tr("Barre latérale"), checked: app.prefs.sidebar, shortcut: sc("sidebar"), action: () => togglePref("sidebar") },
-      { label: tr("Barre d'outils"), checked: app.prefs.toolbar, action: () => togglePref("toolbar") },
-      { label: tr("Barre de menus"), checked: app.prefs.menubar, action: () => togglePref("menubar") },
+      { label: tr("Barre d'outils"), checked: app.prefs.toolbar && !theme.modern, disabled: theme.modern, action: () => togglePref("toolbar") },
+      { label: tr("Barre de menus"), checked: theme.modern ? menuShown : app.prefs.menubar, action: () => (theme.modern ? (menuShown = !menuShown) : togglePref("menubar")) },
       { label: tr("Barre d'état"), checked: app.prefs.statusbar, action: () => togglePref("statusbar") },
       { sep: true },
-      { label: tr("Mode sombre"), checked: document.documentElement.dataset.theme === "dark", action: toggleDark },
-      ...UI_THEMES.map((t) => ({ label: tr("Thème : {name}", { name: t.label }), checked: (app.prefs.uiTheme ?? "system") === t.id, action: () => setUiTheme(t.id) })),
+      { label: tr("Mode sombre"), checked: theme.dark, action: toggleDark },
+      { label: tr("Style moderne"), checked: theme.modern, action: switchForm },
+      ...UI_THEMES.filter((t) => t.modern === theme.modern).map((t) => ({ label: tr("Thème : {name}", { name: t.label }), checked: themeOf(app.prefs.uiTheme).id === t.id, action: () => setUiTheme(t.id) })),
       { sep: true as const },
       { label: tr("Plein écran"), icon: "view", shortcut: sc("fullscreen"), action: toggleFullscreen },
       { sep: true },
@@ -297,7 +306,8 @@
 
   function dropMenu(ev: MouseEvent, items: MenuItem[]) {
     const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    app.ctx = { x: r.left, y: r.bottom, items };
+    // from the icon rail the menu opens beside the button
+    app.ctx = theme.modern ? { x: r.right + 8, y: r.top, items } : { x: r.left, y: r.bottom, items };
   }
 
   const toolsLeft: ToolButton[] = $derived([
@@ -332,6 +342,13 @@
     { id: "tunnel", label: tr("Tunnels"), icon: "tunnel", title: tr("Gestionnaire de tunnels SSH"), action: openTunnels },
     { id: "settings", label: tr("Paramètres"), icon: "settings", title: tr("Configuration"), action: () => (app.showSettings = true) },
     { id: "help", label: tr("Aide"), icon: "help", action: () => (about = true) },
+  ]);
+  /** foot of the icon rail (modern form): what the toolbar shows at a glance, the rest is in the menus */
+  const railTools: ToolButton[] = $derived([
+    ...["multiexec", "split", "servers", "tunnel", "settings"].flatMap((id) =>
+      toolsLeft.filter((b) => !b.sep && b.id === id).map((b) => (id === "tunnel" ? { ...b, active: app.tunnels.some((t) => t.running) } : b)),
+    ),
+    { id: "menu", label: tr("Menu"), icon: "menu", active: menuShown, action: () => void (menuShown = !menuShown) },
   ]);
   const toolsRight: ToolButton[] = $derived([
     {
@@ -488,17 +505,22 @@
     return () => mq.removeEventListener("change", on);
   });
   $effect(() => {
-    const pref = app.prefs.uiTheme ?? "system";
-    const known = UI_THEMES.find((t) => t.id === pref) ?? UI_THEMES[0];
+    const known = themeOf(app.prefs.uiTheme);
     const dark = known.dark ?? systemDark;
     const root = document.documentElement;
-    // data-theme keeps the light / dark family; data-skin selects a palette on top of it
+    // data-theme keeps the light / dark family, data-skin selects a palette, data-form the shapes
     root.dataset.theme = dark ? "dark" : "light";
-    if (!["system", "light", "dark"].includes(known.id)) root.dataset.skin = known.id;
+    if (known.skin) root.dataset.skin = known.skin;
     else delete root.dataset.skin;
+    if (known.modern) root.dataset.form = "modern";
+    else delete root.dataset.form;
     theme.dark = dark;
+    theme.modern = known.modern;
     getCurrentWindow().setTheme(known.dark === null ? null : dark ? "dark" : "light").catch(() => {});
   });
+
+  /** something goes on that must stay in sight: the modern form shows the status bar only then */
+  const running = $derived(!!app.recording || app.multiExec || app.tunnels.some((t) => t.running) || app.servers.some((s) => s.running));
 
   const stateLabel: Record<string, string> = {
     get connecting() { return tr("connexion…"); },
@@ -561,11 +583,11 @@
 <svelte:window onkeydown={keys} />
 
 <div class="app">
-  {#if app.prefs.menubar}<MenuBar {menus} />{/if}
-  {#if app.prefs.toolbar}<Toolbar left={toolsLeft} right={toolsRight} />{/if}
+  {#if theme.modern ? menuShown : app.prefs.menubar}<MenuBar {menus} />{/if}
+  {#if app.prefs.toolbar && !theme.modern}<Toolbar left={toolsLeft} right={toolsRight} />{/if}
 
   <div class="work">
-    <Sidebar />
+    <Sidebar tools={railTools} />
     {#if app.prefs.sidebar}
       <div class="splitter" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
     {/if}
@@ -725,7 +747,7 @@
     </main>
   </div>
 
-  {#if app.prefs.statusbar}
+  {#if app.prefs.statusbar && (!theme.modern || running)}
     <footer class="status">
       <span class="cell"><Logo size={14} /> Orbiterm {VERSION}</span>
       <span class="cell grow">

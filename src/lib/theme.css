@@ -312,7 +312,8 @@
   box-shadow: none !important;
   text-shadow: none !important;
 }
-:root[data-skin="ascii"] :is(button, input, select, textarea, .modal, fieldset) {
+/* :where: no added weight, the borders the components remove stay removed */
+:root[data-skin="ascii"]:where(:not([data-form])) :is(button, input, select, textarea, .modal, fieldset) {
   border-style: solid;
   background-image: none !important;
 }

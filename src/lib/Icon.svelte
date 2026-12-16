@@ -96,6 +96,7 @@
 
 <script lang="ts">
   import { theme } from "./theme.svelte";
+  import { lineIcon } from "./icons-line";
   let { name, size = 16, title = "" }: { name: string; size?: number; title?: string } = $props();
 </script>
 
@@ -107,7 +108,7 @@
   aria-hidden={title ? undefined : "true"}
   role={title ? "img" : undefined}
   aria-label={title || undefined}
->{@html theme.dark ? darkIcon(name) : (ICONS[name] ?? ICONS.file)}</svg>
+>{@html (theme.modern && lineIcon(name)) || (theme.dark ? darkIcon(name) : (ICONS[name] ?? ICONS.file))}</svg>
 
 <style>
   .ico {

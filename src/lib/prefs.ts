@@ -1,20 +1,8 @@
-// Interface preferences (saved in localStorage), interface themes and split-screen layouts.
+// Interface preferences (saved in localStorage) and split-screen layouts.
 import type { CustomTheme } from "./termthemes";
 import { tr, type LangPref } from "./i18n.svelte";
 import type { KeyMap } from "./shortcuts";
-
-/** Interface themes: "system" follows the OS between light and dark. */
-export const UI_THEMES = [
-  { id: "system", get label() { return tr("Suivre le système"); }, dark: null },
-  { id: "light", get label() { return tr("Clair (crème)"); }, dark: false },
-  { id: "dark", get label() { return tr("Sombre (brun)"); }, dark: true },
-  { id: "cyber", get label() { return tr("Cyberpunk néon"); }, dark: true },
-  { id: "graphite", get label() { return tr("Gris sombre (classique)"); }, dark: true },
-  { id: "graphite-light", get label() { return tr("Gris clair (classique)"); }, dark: false },
-  { id: "ascii", get label() { return tr("ASCII (texte, noir et gris)"); }, dark: true },
-  { id: "sorciere", get label() { return tr("Sorcière verte (inspiré de C.C.)"); }, dark: true },
-] as const;
-export type UiTheme = (typeof UI_THEMES)[number]["id"];
+import type { UiTheme } from "./themes";
 
 export const PREFS_KEY = "orbiterm.prefs";
 
@@ -89,6 +77,8 @@ export interface Prefs {
   xAutoStart: boolean;
   // apparence de l'interface
   uiTheme: UiTheme;
+  /** modern form: rows of the session tree close together, as in the classic one */
+  treeTight: boolean;
   /** interface language: "auto" follows the system */
   uiLang: LangPref;
   /** look for a new version at start-up */
@@ -154,6 +144,7 @@ export const DEFAULT_PREFS: Prefs = {
   termBar: true,
   xAutoStart: true,
   uiTheme: "system",
+  treeTight: false,
   uiLang: "auto",
 };
 

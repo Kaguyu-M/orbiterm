@@ -1,0 +1,153 @@
+/* The modern form of Orbiterm's own views. Colours, controls, menus and dialogs: modern-base.css
+   (shared with Orbimail). The layout differences (icon rail, no toolbar) are in the components,
+   under `theme.modern`. The colours of the terminals are not touched: they have their own setting. */
+:root[data-form="modern"][data-theme][data-form] {
+  & label.chk > input { flex: 0 0 auto; }
+
+  /* sidebar */
+  & .sidebar { background: var(--chrome); }
+  & .sidebar .quick { border: none; border-radius: 10px; background: var(--panel); margin: 6px 12px 8px; padding: 2px 10px; gap: 8px; color: var(--muted); }
+  & .sidebar .quick:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+  & .sidebar .group { border: none; margin: 14px 10px 2px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+  & .sidebar .tool { width: calc(100% - 20px); margin: 1px 10px; padding: 4px 10px; min-height: 32px; border: none; border-radius: 8px; gap: 10px; }
+  & .sidebar .tool > svg { color: var(--muted); }
+  & .sidebar .minibar { border: none; padding: 12px 12px 6px; gap: 8px; }
+  & .sidebar .minibar .rec { border-radius: 8px; padding: 6px 12px; margin: 0; background: var(--panel); }
+  & .sidebar .recinfo { margin: 0; }
+  & .sidebar .macro { margin: 1px 10px; padding: 3px 6px; min-height: 26px; border-radius: 8px; }
+  & .sidebar .macro button { border-radius: 6px; }
+  & .sidebar .macro .mini { visibility: hidden; color: var(--muted); }
+  & .sidebar .macro:is(:hover, :focus-within) .mini { visibility: visible; }
+  & .splitter { width: 5px; margin-right: -5px; z-index: 2; background: none; border: none; border-left: 1px solid var(--chrome-border); }
+
+  /* saved sessions */
+  & .tree .row { margin: 1px 10px; height: 30px; box-sizing: border-box; border-radius: 8px; gap: 8px; padding-right: 8px; }
+  & .tree .row > svg { color: var(--muted); }
+  & .tree .row.sel { border-color: transparent; }
+  & .tree .row.sel > svg { color: var(--accent); }
+  & .tree .root { color: var(--muted); font-size: 12px; }
+  & .tree .root > svg { display: none; }
+  & .tree.tight .row { height: 22px; margin: 0 10px; border-radius: 6px; }
+  & .tree .tw { font-size: 11px; }
+  & .ghost { border-radius: 8px; padding: 5px 12px; }
+
+  /* tabs */
+  & .tabbar { height: 42px; align-items: center; gap: 4px; padding: 0 10px; background: var(--chrome); border-bottom-color: var(--chrome-border); }
+  & .tab { height: 30px; border: none; border-radius: 8px; margin: 0; padding: 0 6px 0 12px; box-shadow: none; gap: 8px; }
+  & .tab > svg { color: var(--muted); }
+  & .tab.on { background: var(--panel); box-shadow: 0 1px 3px var(--shadow); }
+  & .tab.on > svg { color: var(--accent); }
+  & .tab .x { border-radius: 6px; }
+  & .tab .x:hover { background: var(--hover); color: var(--text); }
+  & .tab:is(.home, .plus) { padding: 0 9px; color: var(--muted); }
+  & .mebar { border: none; padding: 6px 16px; gap: 10px; }
+  & .mebar button { padding: 4px 12px; }
+
+  /* the bars above the sessions */
+  & .tbar { height: 40px; padding: 0 12px 0 16px; gap: 2px; background: var(--panel); border-bottom-color: var(--row-border); }
+  & .tbar > svg { color: var(--muted); }
+  & .tbar .title { margin: 0 8px; }
+  & .tbar .st { font-size: 12px; margin-right: auto; }
+  & .tbar button { border: none; background: none; color: var(--muted); padding: 5px 10px; gap: 6px; }
+  & .tbar button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  & .tbar .end { margin-left: 4px; }
+  & .tbar .end:hover:not(:disabled) { background: var(--danger); color: var(--panel); filter: none; }
+  /* narrow (split screen): icons alone, their tooltips say the rest; full screen stays on F11 */
+  & .tbar { container-type: inline-size; }
+  @container (max-width: 820px) {
+    & .tbar button { font-size: 0; gap: 0; }
+    & .tbar button:not(:has(svg)) { display: none; }
+  }
+  & .tmain.withbar { top: 41px; }
+  & .terms .term { padding: 8px 2px 4px 12px; }
+  & .terms .find { border: none; border-radius: 10px; padding: 6px 8px; box-shadow: 0 10px 34px var(--shadow); }
+  & :is(.rdp, .vnc, .br, .editor, .diff) > .bar { background: var(--panel); border-bottom-color: var(--row-border); padding: 5px 12px; gap: 6px; min-height: 40px; box-sizing: border-box; }
+  & :is(.vnc, .br, .editor) > .bar button:not(.primary) { border: none; background: none; color: var(--muted); padding: 5px 10px; }
+  & :is(.vnc, .br, .editor) > .bar button:not(.primary):hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  & .editor > .bar button.on { background: var(--selected); color: var(--accent); }
+  & .rdp > .bar button { padding: 4px 10px; white-space: nowrap; }
+  & .rdp > .bar .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 40px; }
+  /* on the view, not on the bar: the bar would become a stacking context under the picture and hide its menu */
+  & .rdp { container-type: inline-size; }
+  @container (max-width: 620px) {
+    & .rdp > .bar button:has(> svg) { font-size: 0; gap: 2px; }
+    & .rdp > .bar .caret { font-size: 10px; }
+  }
+  & :is(.rdp, .vnc) canvas { outline: none; }
+  & .diff .sub { background: var(--panel); border-color: var(--row-border); padding: 5px 12px; }
+  & .diff .bar button, & .diff .sub button { padding: 5px 12px; }
+  & .diff .seg button { border-radius: 0; }
+  & .diff .seg button:first-child { border-radius: 8px 0 0 8px; }
+  & .diff .seg button:last-child { border-radius: 0 8px 8px 0; }
+  & .editor > .status { height: 26px; border: none; background: var(--panel); }
+
+  /* server information */
+  & .info[data-remote-info] { height: 26px; border: none; background: var(--panel); color: var(--muted); font-size: 12px; gap: 18px; padding: 0 16px; box-sizing: border-box; }
+  & .info .host { color: var(--text); }
+  & .info .meter { height: 6px; border-radius: 3px; }
+  & .info .meter span { border-radius: 3px; }
+  & .info .meter.high span { background: var(--danger); }
+  & .tmain.withinfo { bottom: 26px; }
+
+  /* split screen: the gap shows the chrome, the accent line marks the terminal that types */
+  & .terms.split { background: var(--chrome); }
+  & .termwrap.pane { border: 4px solid transparent; border-radius: 14px; overflow: hidden; }
+  & .termwrap.pane.focus { outline: 2px solid var(--accent); outline-offset: -4px; }
+  & .termwrap.pane.empty { background: var(--panel); background-clip: padding-box; }
+  & .phead { height: 28px; padding: 0 12px; gap: 8px; font-size: 12.5px; box-sizing: border-box; background: var(--panel); }
+  & .phead > svg { color: var(--muted); }
+  & .tbody.withhead { top: 28px; }
+
+  /* SFTP */
+  & :is(.sftp, .local) { border-width: 0; box-shadow: none; }
+  & :is(.sftp, .local).drop { box-shadow: inset 0 0 0 2px var(--accent); }
+  & :is(.sftp, .local) .toolbar { border: none; padding: 8px 12px 4px; gap: 2px; flex-wrap: wrap; }
+  & :is(.sftp, .local) .toolbar button { border: none; border-radius: 8px; padding: 6px; color: var(--muted); }
+  & :is(.sftp, .local) .toolbar button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  & .sftp .toolbar button.follow.on { color: var(--accent); background: var(--selected); }
+  & :is(.sftp, .local) .path { width: calc(100% - 24px); margin: 2px 12px 8px; padding: 6px 10px; border-color: transparent; background: var(--input-bg); }
+  & .sidebar .sftp .path { background: var(--panel); }
+  & :is(.sftp, .local) .path:focus { border-color: var(--accent); }
+  & :is(.sftp, .local) .cols { background: none; border-color: var(--row-border); padding: 4px 20px; font-size: 12px; }
+  & :is(.sftp, .local) .item { height: 28px; box-sizing: border-box; margin: 0 8px; padding: 1px 12px; border: none; border-radius: 8px; }
+  & :is(.sftp, .local) .item > svg { color: var(--muted); }
+  & :is(.sftp, .local) .acts button { border-radius: 6px; padding: 2px 5px; }
+  & .local .head { background: none; border: none; padding: 10px 20px 0; }
+  & :is(.sftp, .local) .transfers { border-color: var(--row-border); padding: 8px 16px; }
+  & .files > .split { width: 1px; background: var(--chrome-border); position: relative; }
+  & .files > .split::after { content: ""; position: absolute; inset: 0 -3px; }
+  & .files .reopen { width: 32px; }
+
+  /* home */
+  & .home { padding-top: 56px; }
+  & .home .card { border: none; box-shadow: none; background: none; }
+  & .home h1 { font-size: 28px; }
+  & .home .start { border: none; border-radius: 12px; padding: 14px 16px; }
+  & .home .start > svg { color: var(--accent); width: 28px; height: 28px; }
+  & .home .search { border: none; border-radius: 12px; background: var(--chrome); padding: 5px 14px; color: var(--muted); }
+  & .home .search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+  & .home h2 { border: none; font-size: 14px; margin-bottom: 4px; }
+  & .home .rec { border: none; border-radius: 8px; padding: 7px 10px; margin: 0 -10px; }
+  & .home .rec > svg { color: var(--muted); }
+  & .ext .card { border: none; border-radius: 16px; }
+
+  /* session and server dialogs */
+  & .modal .dlg { justify-content: center; }
+  & .protos { gap: 4px; border: none; }
+  & .proto { width: 62px; height: 60px; justify-content: center; gap: 4px; border-radius: 10px; color: var(--muted); }
+  & .proto:hover { border-color: transparent; color: var(--text); }
+  & .proto.on { border-color: transparent; color: var(--accent); }
+  & .list .srv { border-radius: 10px; }
+  & .list .srv.on { border-color: transparent; }
+
+  /* status bar (only there when something runs) */
+  & footer.status { height: 28px; background: var(--chrome); border: none; font-size: 12px; }
+  & footer.status .cell { border: none; padding: 0 12px; }
+  & footer.status button.cell { border-radius: 6px; }
+  & .overlay.retry { border: none; border-radius: 12px; box-shadow: 0 10px 34px var(--shadow); }
+
+  /* ASCII has no shadow and no round corner: lines and reverse tones say the same */
+  &[data-skin="ascii"] :is(.quick, .search):focus-within { outline: 1px solid var(--accent); }
+  &[data-skin="ascii"] .tab.on { background: var(--selected); }
+  &[data-skin="ascii"] :is(.ghost, .overlay.retry, .terms .find) { border: 1px solid var(--chrome-border-dark); }
+}

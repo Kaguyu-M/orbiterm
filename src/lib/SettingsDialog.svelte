@@ -7,7 +7,8 @@
   import { api, type AgentState } from "./api";
   import { open } from "@tauri-apps/plugin-dialog";
   import { app } from "./app.svelte";
-  import { DEFAULT_PREFS, UI_THEMES, type Prefs } from "./prefs";
+  import { DEFAULT_PREFS, type Prefs } from "./prefs";
+  import { UI_THEMES, themeOf } from "./themes";
   import { ANSI_KEYS, BASE_KEYS, fullColors, parseScheme, themeChoices, withAlpha, type CustomTheme } from "./termthemes";
   import { canonical, familyOf, firstName, fontChoices } from "./fonts";
   import { imageUrl } from "./termbg";
@@ -475,9 +476,16 @@
         <div class="row">
           <label for="uit">{tr("Thème de l'interface")}</label>
           <select id="uit" bind:value={p.uiTheme} data-uitheme>
-            {#each UI_THEMES as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
+            {#each [true, false] as modern (modern)}
+              <optgroup label={modern ? tr("Style moderne") : tr("Style classique")}>
+                {#each UI_THEMES.filter((t) => t.modern === modern) as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
+              </optgroup>
+            {/each}
           </select>
         </div>
+        {#if themeOf(p.uiTheme).modern}
+          <label class="chk"><input type="checkbox" bind:checked={p.treeTight} data-tree-tight /> {tr("Liste des sessions serrée (pour les longues listes)")}</label>
+        {/if}
         <div class="row">
           <label for="uil">{tr("Langue")} (language)</label>
           <select id="uil" bind:value={p.uiLang} data-uilang>
@@ -489,10 +497,12 @@
       </fieldset>
       <fieldset>
         <legend>{tr("Éléments de la fenêtre")}</legend>
-        <label class="chk"><input type="checkbox" bind:checked={p.menubar} /> {tr("Barre de menus")}</label>
-        <label class="chk"><input type="checkbox" bind:checked={p.toolbar} /> {tr("Barre d'outils")}</label>
+        {#if !themeOf(p.uiTheme).modern}
+          <label class="chk"><input type="checkbox" bind:checked={p.menubar} /> {tr("Barre de menus")}</label>
+          <label class="chk"><input type="checkbox" bind:checked={p.toolbar} /> {tr("Barre d'outils")}</label>
+        {/if}
         <label class="chk"><input type="checkbox" bind:checked={p.sidebar} /> {tr("Barre latérale (sessions, outils, macros, SFTP)")}</label>
-        <label class="chk"><input type="checkbox" bind:checked={p.statusbar} /> {tr("Barre d'état")}</label>
+        <label class="chk"><input type="checkbox" bind:checked={p.statusbar} /> {themeOf(p.uiTheme).modern ? tr("Barre d'état (seulement quand un tunnel, un serveur, MultiExec ou un enregistrement est actif)") : tr("Barre d'état")}</label>
         <label class="chk"><input type="checkbox" bind:checked={p.termBar} /> {tr("Bandeau au-dessus des terminaux distants (copier, coller, SFTP, fermer la session…)")}</label>
         <div class="row">
           <label for="sw">{tr("Largeur de la barre latérale")}</label>

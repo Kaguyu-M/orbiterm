@@ -19,7 +19,9 @@ conception : `docs/CONCEPTION.md`.
 - Commits : auteur `Kaguyu-M <213601983+Kaguyu-M@users.noreply.github.com>` (adresse noreply : ne jamais
   utiliser d'autre adresse), passé par `git -c user.name=… -c user.email=…` ou la config locale du dépôt.
   Message terminé par la ligne `Co-Authored-By:` de Claude.
-- Ne pas modifier les thèmes crème et brun. Toute vue distante (RDP, VNC, X11…) reste **intégrée dans
+- Ne pas modifier les thèmes crème et brun. Un thème = une palette (`data-skin`, `data-theme`) dans une forme
+  (classique, ou moderne : `data-form="modern"`, `theme.modern`) ; un changement de la forme moderne ne doit pas
+  bouger la classique : vérifier les deux, et l'ASCII moderne. Toute vue distante (RDP, VNC, X11…) reste **intégrée dans
   l'onglet**, jamais dans une fenêtre flottante (une fenêtre externe seulement en option explicite).
 - Paquets : .deb, .rpm, pacman (Arch / Omarchy), Nix, Scoop, winget. **Pas d'AppImage.**
 

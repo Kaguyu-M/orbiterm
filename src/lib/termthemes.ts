@@ -87,6 +87,13 @@ export const BUILTIN_THEMES: Record<string, ThemeColors> = {
   "graphite-light": { background: "#ffffff", foreground: "#1e1e1e", cursor: "#1e1e1e", cursorAccent: "#ffffff", selectionBackground: "#cce4f7",
     black: "#1e1e1e", red: "#c42b1c", green: "#2e7d32", yellow: "#8f6a00", blue: "#0067c0", magenta: "#8e3a9d", cyan: "#00798c", white: "#c8c8c8",
     brightBlack: "#6b6b6b", brightRed: "#d9534a", brightGreen: "#3f9443", brightYellow: "#a67c00", brightBlue: "#2f86d6", brightMagenta: "#a857b6", brightCyan: "#1a93a6", brightWhite: "#ffffff" },
+  // Violet : la palette du style moderne (fond = celui des panneaux)
+  violet: { background: "#1e1e26", foreground: "#e6e6ef", cursor: "#a58bff", cursorAccent: "#1e1e26", selectionBackground: "#453a73",
+    black: "#2a2a34", red: "#ff7b87", green: "#6fcf9a", yellow: "#f5b64c", blue: "#7aa2f7", magenta: "#b79cff", cyan: "#6cc7d9", white: "#c9c9d6",
+    brightBlack: "#74748a", brightRed: "#ff9aa3", brightGreen: "#93e0b5", brightYellow: "#ffcd7a", brightBlue: "#9dbcff", brightMagenta: "#cdb9ff", brightCyan: "#95dbe8", brightWhite: "#ffffff" },
+  "violet-light": { background: "#ffffff", foreground: "#1f1f2b", cursor: "#6d42e0", cursorAccent: "#ffffff", selectionBackground: "#dcd3fb",
+    black: "#1f1f2b", red: "#c22a3e", green: "#25784b", yellow: "#946000", blue: "#1d56c9", magenta: "#6d42e0", cyan: "#0b7285", white: "#c4c4d0",
+    brightBlack: "#6b6b7d", brightRed: "#d9485a", brightGreen: "#2f8f5b", brightYellow: "#a87000", brightBlue: "#3b78e7", brightMagenta: "#8660ee", brightCyan: "#1a8a9e", brightWhite: "#ffffff" },
   // ASCII : terminal texte d'autrefois, noir et niveaux de gris (les couleurs restent distinctes
   // par leur luminosité), la sélection en vidéo inverse
   ascii: { background: "#000000", foreground: "#c8c8c8", cursor: "#f0f0f0", cursorAccent: "#000000", selectionBackground: "#c8c8c8", selectionForeground: "#000000",
@@ -108,6 +115,8 @@ export const BUILTIN_LABELS: Array<[string, string]> = [
   ["cyber", tk("Cyberpunk néon")],
   ["graphite", tk("Gris sombre")],
   ["graphite-light", tk("Gris clair")],
+  ["violet", tk("Violet sombre")],
+  ["violet-light", tk("Violet clair")],
   ["ascii", tk("ASCII (texte noir et gris)")],
   ["sorciere", tk("Sorcière verte (inspiré de C.C.)")],
 ];

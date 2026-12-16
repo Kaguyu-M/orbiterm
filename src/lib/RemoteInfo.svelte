@@ -88,14 +88,14 @@
   {#if cur}
     <span class="it host" title={cur.os}><Icon name="servers" size={13} /> {cur.host}</span>
     <span class="it" title={tr("Processeur ({n} cœur(s)) — charge {load}", { n: cur.cpus, load: cur.load })}>
-      CPU <span class="meter"><span style="width:{cpu ?? 0}%"></span></span> {cpu === null ? "…" : `${Math.round(cpu)} %`}
+      CPU <span class="meter" class:high={(cpu ?? 0) >= 90}><span style="width:{cpu ?? 0}%"></span></span> {cpu === null ? "…" : `${Math.round(cpu)} %`}
     </span>
     <span class="it" title={tr("Mémoire utilisée / totale") + (cur.swap_total ? ` — swap ${formatSize((cur.swap_total - cur.swap_free) * 1024)} / ${formatSize(cur.swap_total * 1024)}` : "")}>
-      RAM <span class="meter"><span style="width:{pct(cur.mem_total - cur.mem_avail, cur.mem_total)}%"></span></span>
+      RAM <span class="meter" class:high={pct(cur.mem_total - cur.mem_avail, cur.mem_total) >= 90}><span style="width:{pct(cur.mem_total - cur.mem_avail, cur.mem_total)}%"></span></span>
       {formatSize((cur.mem_total - cur.mem_avail) * 1024)} / {formatSize(cur.mem_total * 1024)}
     </span>
     <span class="it" title={tr("Disque (/)")}>
-      {tr("Disque")} <span class="meter"><span style="width:{pct(cur.disk_used, cur.disk_total)}%"></span></span>
+      {tr("Disque")} <span class="meter" class:high={pct(cur.disk_used, cur.disk_total) >= 90}><span style="width:{pct(cur.disk_used, cur.disk_total)}%"></span></span>
       {pct(cur.disk_used, cur.disk_total)} %
     </span>
     <span class="it" title={tr("Réseau (reçu / envoyé)")}>↓ {rate(rx)} ↑ {rate(tx)}</span>

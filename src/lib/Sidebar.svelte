@@ -2,9 +2,14 @@
   import { tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import SessionTree from "./SessionTree.svelte";
+  import Logo from "./Logo.svelte";
   import SftpPanel from "./SftpPanel.svelte";
-  import { app, type SideTab } from "./app.svelte";
+  import { theme } from "./theme.svelte";
+  import type { ToolButton } from "./Toolbar.svelte";
+  import { app, HOME, type SideTab } from "./app.svelte";
 
+  /** foot of the icon rail (modern form, which has no toolbar) */
+  let { tools: rail }: { tools: ToolButton[] } = $props();
   let filter = $state("");
   let quick = $state("");
 
@@ -34,6 +39,17 @@
     if (!quick.trim()) return;
     app.quickConnect(quick);
     quick = "";
+  }
+
+  /** modern form: one field filters the sessions, and Enter opens the first one or connects */
+  function find(e: SubmitEvent) {
+    e.preventDefault();
+    const q = filter.trim();
+    if (!q) return;
+    const hit = q.includes("@") ? undefined : app.store.sessions.find((s) => `${s.name} ${s.host} ${s.username}`.toLowerCase().includes(q.toLowerCase()));
+    if (hit) app.openSession(hit);
+    else app.quickConnect(q);
+    filter = "";
   }
 
   type Tool = { label: string; icon: string; action?: () => void; title?: string };
@@ -98,6 +114,22 @@
 </script>
 
 <div class="sidebar" class:folded={!app.prefs.sidebar}>
+  {#if theme.modern}
+  <nav class="rail">
+    <button class="logo" title={tr("Accueil")} aria-label={tr("Accueil")} onclick={() => (app.activeKey = HOME)} data-rail="home"><Logo size={34} /></button>
+    {#if !app.prefs.sidebar}
+      <button class="add" title={tr("Nouvelle session")} aria-label={tr("Nouvelle session")} onclick={() => app.newSession()}><Icon name="plus" size={20} /></button>
+    {/if}
+    {#each sideTabs as t (t.id)}
+      {@const on = app.sideTab === t.id && app.prefs.sidebar}
+      <button class:on aria-pressed={on} title={t.label} aria-label={t.label} data-sidetab={t.id} onclick={() => pick(t.id)}><Icon name={t.id === "sessions" ? "sessions" : t.icon} size={22} /></button>
+    {/each}
+    <span class="space"></span>
+    {#each rail as b, i (i)}
+      {#if !b.sep}<button class:on={b.active} aria-pressed={b.active} title={b.title ?? b.label} aria-label={b.label} disabled={b.disabled} data-rail={b.id} onclick={b.action}><Icon name={b.icon} size={20} /></button>{/if}
+    {/each}
+  </nav>
+  {:else}
   <div class="vtabs" role="tablist" aria-orientation="vertical">
     {#each sideTabs as t (t.id)}
       <button
@@ -113,10 +145,18 @@
       </button>
     {/each}
   </div>
+  {/if}
 
   {#if app.prefs.sidebar}
     <div class="panel" style:width="{app.prefs.sidebarWidth}px">
       <div class="body" class:hide={app.sideTab !== "sessions"}>
+        {#if theme.modern}
+        <button class="primary new" onclick={() => app.newSession()}><Icon name="plus" size={18} /> {tr("Nouvelle session")}</button>
+        <form class="quick" onsubmit={find}>
+          <Icon name="search" size={16} />
+          <input bind:value={filter} placeholder={tr("Filtrer ou se connecter…")} title={tr("Filtre les sessions ; Entrée ouvre la première, ou se connecte à utilisateur@serveur")} spellcheck="false" aria-label={tr("Filtrer ou se connecter…")} onkeydown={(e) => e.key === "Escape" && (filter = "")} data-quick />
+        </form>
+        {:else}
         <form class="quick" onsubmit={doQuick}>
           <Icon name="search" size={15} />
           <input bind:value={quick} placeholder={tr("Connexion rapide…")} spellcheck="false" aria-label={tr("Connexion rapide")} data-quick />
@@ -128,6 +168,7 @@
           <button title={tr("Recharger la liste")} onclick={() => app.reload()}><Icon name="refresh" size={16} /></button>
           <input class="filter" bind:value={filter} placeholder={tr("Filtrer")} aria-label={tr("Filtrer les sessions")} />
         </div>
+        {/if}
         <div class="scroll"><SessionTree {filter} /></div>
       </div>
 
@@ -208,6 +249,67 @@
     min-height: 0;
     height: 100%;
     background: var(--panel);
+  }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 60px;
+    flex: 0 0 auto;
+    padding: 10px 0;
+    box-sizing: border-box;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  .rail button {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: var(--muted);
+  }
+  .rail button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .rail button.on {
+    background: var(--selected);
+    color: var(--accent);
+  }
+  .rail button:disabled {
+    opacity: 0.45;
+  }
+  .rail .add {
+    background: var(--accent);
+    color: var(--accent-text);
+    margin-bottom: 6px;
+  }
+  .rail .add:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+    color: var(--accent-text);
+  }
+  .rail .logo {
+    margin-bottom: 6px;
+  }
+  .space {
+    flex: 1;
+  }
+  .new {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 14px 12px 6px;
+    padding: 9px 14px;
+    font-weight: 600;
+    flex: 0 0 auto;
   }
   .vtabs {
     display: flex;

@@ -2,13 +2,6 @@
 // Checked by scripts/i18n-check.mjs.
 export const EN: Record<string, string> = {
   // app.svelte.ts
-  "Suivre le système": "Follow the system",
-  "Clair (crème)": "Light (cream)",
-  "Sombre (brun)": "Dark (brown)",
-  "Cyberpunk néon": "Cyberpunk neon",
-  "Gris sombre (classique)": "Dark grey (classic)",
-  "Gris clair (classique)": "Light grey (classic)",
-  "ASCII (texte, noir et gris)": "ASCII (text, black and grey)",
   "Sorcière verte (inspiré de C.C.)": "Green witch (inspired by C.C.)",
   "Un seul terminal": "A single terminal",
   "Deux terminaux côte à côte": "Two terminals side by side",
@@ -1190,4 +1183,19 @@ export const EN: Record<string, string> = {
   "Texte sélectionné": "Selected text",
   // SettingsDialog.svelte
   "premier détecté : {name}": "first found: {name}",
+  "Barre d'état (seulement quand un tunnel, un serveur, MultiExec ou un enregistrement est actif)": "Status bar (only while a tunnel, a server, MultiExec or a recording is active)",
+  "Style moderne": "Modern style",
+  "Style classique": "Classic style",
+  "Menu": "Menu",
+  "Crème / brun (système)": "Cream / brown (system)",
+  "Crème": "Cream",
+  "Brun": "Brown",
+  "Violet (système)": "Violet (system)",
+  "Violet clair": "Light violet",
+  "Violet sombre": "Dark violet",
+  "Filtrer ou se connecter…": "Filter or connect…",
+  "Filtre les sessions ; Entrée ouvre la première, ou se connecte à utilisateur@serveur": "Filters the sessions; Enter opens the first one, or connects to user@server",
+  "Liste des sessions serrée (pour les longues listes)": "Compact session list (for long lists)",
+  "Bouton « Nouvelle session », ou clic droit ici.": "“New session” button, or right click here.",
+  "Cyberpunk néon": "Cyberpunk neon",
 };

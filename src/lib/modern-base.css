@@ -1,0 +1,246 @@
+/* The modern form, shared with Orbiterm: copy this file and icons-line.ts as they are.
+   How it works and how to apply it to other views: docs/STYLE_MODERNE.md.
+   On the root element: data-form="modern" gives the shapes, data-skin and data-theme the colours, as in
+   theme.css. Any palette of theme.css works: the first rule derives the few colours the form needs. */
+:root[data-form="modern"] {
+  --chrome-border: color-mix(in srgb, var(--text) 10%, var(--chrome));
+  --chrome-border-dark: color-mix(in srgb, var(--text) 18%, var(--chrome));
+  --row-border: color-mix(in srgb, var(--text) 7%, var(--panel));
+  --hover-border: transparent;
+  --ok-border: transparent;
+  --warn-border: transparent;
+  --selected: color-mix(in srgb, var(--accent) 17%, var(--panel));
+  --pane-head: var(--chrome);
+  --pane-head-on: var(--selected);
+  --brand: var(--text);
+  --titlebar: var(--panel);
+  --home-bg: var(--panel);
+  --tab-bg: var(--chrome);
+}
+
+/* ---- the palettes: only what changes from theme.css, for calmer surfaces and readable small texts */
+/* cream */
+:root[data-form="modern"]:not([data-skin]) {
+  --chrome: #f5efe3;
+  --panel: #fffdf8;
+  --hover: #eee5d4;
+  --muted: #655d4d;
+  --accent: #855628;
+  --accent-text: #ffffff;
+  --ok: #56692a;
+  --warn-bg: #f8ecd3;
+  --btn-bg: #fffdf8;
+}
+/* brown */
+:root[data-form="modern"][data-theme="dark"]:not([data-skin]) {
+  --chrome: #211e19;
+  --panel: #2a2620;
+  --hover: #383228;
+  --muted: #bbb19b;
+  --accent: #d6a163;
+  --accent-text: #241f17;
+  --danger: #e88a76;
+  --ok: #a9b76c;
+  --input-bg: #211e19;
+  --btn-bg: #383228;
+  --ok-bg: #2f3424;
+  --warn-bg: #40331e;
+}
+:root[data-form="modern"][data-skin="graphite"] {
+  --chrome: #222427;
+  --panel: #2a2d30;
+  --hover: #363a3e;
+  --text: #e4e5e6;
+  --muted: #adb1b5;
+  --accent: #8bbcf0;
+  --accent-text: #14191f;
+  --danger: #f28b84;
+  --input-bg: #222427;
+  --btn-bg: #363a3e;
+  --btn-border: #474b50;
+  --input-border: #50555a;
+}
+:root[data-form="modern"][data-skin="graphite-light"] {
+  --chrome: #f4f4f5;
+  --hover: #ebecee;
+  --muted: #5a5e63;
+  --accent: #005fb3;
+  --input-border: #cfd1d4;
+  --btn-border: #d6d8db;
+}
+:root[data-form="modern"][data-skin="cyber"] {
+  --hover: #1d2049;
+  --muted: #a0abdf;
+  --danger: #ff6288;
+  --btn-border: #2f3370;
+  --input-border: #353a7c;
+}
+:root[data-form="modern"][data-skin="ascii"] {
+  --chrome: #0e0e0e;
+  --hover: #202020;
+  --muted: #a0a0a0;
+  --btn-border: #5e5e5e;
+  --input-border: #5e5e5e;
+}
+:root[data-form="modern"][data-skin="sorciere"] {
+  --danger: #f3648b;
+  --btn-border: #3a2c4b;
+}
+/* violet, the colour of the logo: exists only in the modern form */
+:root[data-form="modern"][data-skin="violet"] {
+  --chrome: #f5f5f9;
+  --chrome-border: #e7e7ee;
+  --chrome-border-dark: #dadae4;
+  --panel: #ffffff;
+  --hover: #f0f0f6;
+  --hover-border: transparent;
+  --selected: #ece8fd;
+  --text: #1f1f2b;
+  --text-disabled: #a9a9b8;
+  --muted: #636375;
+  --accent: #6d42e0;
+  --accent-text: #ffffff;
+  --accent-2: #d98a0b;
+  --brand: #1f1f2b;
+  --danger: #cf3347;
+  --ok: #25784b;
+  --warn: #d98a0b;
+  --input-bg: #ffffff;
+  --input-border: #d6d6e1;
+  --btn-bg: #ffffff;
+  --btn-border: #dcdce6;
+  --toolbar-top: #f5f5f9;
+  --toolbar-bottom: #f5f5f9;
+  --titlebar: #ffffff;
+  --titlebar-text: #1f1f2b;
+  --home-bg: #ffffff;
+  --tab-bg: #f5f5f9;
+  --row-border: #f0f0f5;
+  --ok-bg: #e9f6ef;
+  --ok-border: transparent;
+  --warn-bg: #fdf3e0;
+  --warn-border: transparent;
+  --scroll-thumb: #d3d3de;
+  --scroll-thumb-hover: #b4b4c4;
+  --switch-off: #d3d3de;
+  --shadow: rgba(31, 31, 58, 0.14);
+  --backdrop: rgba(31, 31, 43, 0.32);
+  --pane-head: #f5f5f9;
+  --pane-head-on: #ece8fd;
+  --log-bg: #26262f;
+  --log-text: #f4f4f8;
+  --log-time: #b9a4ff;
+  --terms-bg: #26262f;
+  color-scheme: light;
+}
+:root[data-form="modern"][data-skin="violet"][data-theme="dark"] {
+  --chrome: #17171d;
+  --chrome-border: #2a2a34;
+  --chrome-border-dark: #373744;
+  --panel: #1e1e26;
+  --hover: #282833;
+  --selected: #352d57;
+  --text: #ececf3;
+  --text-disabled: #62626f;
+  --muted: #a1a1b3;
+  --accent: #a58bff;
+  --accent-text: #17131f;
+  --accent-2: #f5b64c;
+  --brand: #ececf3;
+  --danger: #ff7b87;
+  --ok: #6fcf9a;
+  --warn: #f5b64c;
+  --input-bg: #17171d;
+  --input-border: #3b3b49;
+  --btn-bg: #282833;
+  --btn-border: #393947;
+  --toolbar-top: #17171d;
+  --toolbar-bottom: #17171d;
+  --titlebar: #1e1e26;
+  --titlebar-text: #ececf3;
+  --home-bg: #1e1e26;
+  --tab-bg: #17171d;
+  --row-border: #272731;
+  --ok-bg: #1d3129;
+  --warn-bg: #372c18;
+  --scroll-thumb: #3f3f4e;
+  --scroll-thumb-hover: #575769;
+  --switch-off: #3f3f4e;
+  --shadow: rgba(0, 0, 0, 0.45);
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --pane-head: #17171d;
+  --pane-head-on: #352d57;
+  --log-bg: #343441;
+  --terms-bg: #343441;
+  color-scheme: dark;
+}
+
+/* what some skins add in theme.css for the classic form */
+:root[data-form="modern"][data-skin][data-theme] svg.ico {
+  filter: none;
+}
+
+/* base controls: no more weight than theme.css, so that the components keep their own rules */
+:where(:root[data-form="modern"]) body {
+  font: 13.5px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", sans-serif;
+}
+:where(:root[data-form="modern"]) :is(button, input, select, textarea) {
+  border-radius: 8px;
+}
+:where(:root[data-form="modern"]) button {
+  padding: 6px 14px;
+}
+:where(:root[data-form="modern"]) :is(input, select, textarea) {
+  padding: 6px 10px;
+}
+
+/* the components: heavier than their own scoped rules */
+:root[data-form="modern"][data-theme][data-form] {
+  & :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  & :is(input, textarea, select, [role="listbox"], iframe):focus-visible {
+    outline: none;
+  }
+  & button.primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+    border-color: transparent;
+  }
+
+  /* menus, dialogs */
+  & :is(.ctx, .drop) { border-color: var(--chrome-border); border-radius: 12px; padding: 6px; box-shadow: 0 10px 34px var(--shadow); }
+  & :is(.ctx, .drop) .item { height: 32px; border: none; border-radius: 8px; padding-right: 12px; }
+  & :is(.ctx, .drop) .item .ic { color: var(--muted); }
+  & .menubar { height: 36px; align-items: center; padding: 0 8px; border: none; }
+  & .menubar .top { height: 28px; padding: 0 12px; }
+  & .menubar .drop { top: 32px; }
+  & .modal { border: none; border-radius: 16px; box-shadow: 0 24px 70px var(--shadow); }
+  & .modal > header { height: 54px; padding-left: 24px; font-size: 16px; border: none; }
+  & .modal > header .close { width: 36px; height: 36px; margin-right: 12px; border-radius: 8px; color: var(--muted); justify-content: center; }
+  & .modal > header .close:hover { background: var(--hover); color: var(--text); }
+  & .modal > .body { padding: 6px 24px 20px; }
+  & .modal > footer { background: none; border: none; padding: 6px 24px 22px; }
+  & .modal fieldset { min-width: 0; }
+  & .modal input[type="time"] { flex: 0 0 auto; }
+  & .modal fieldset:not(.plain) { border: none; padding-left: 0; padding-right: 0; }
+  & .modal legend { margin-left: 0; padding: 0 0 4px; font-size: 14px; }
+  & .modal .note { border-radius: 10px; margin-left: 0; }
+  /* settings: the sections on the left */
+  & .modal > .body:has(> .tabs) { display: grid; grid-template-columns: 170px 1fr; gap: 24px; }
+  & .modal .tabs { flex-direction: column; border: none; margin: 0; gap: 2px; }
+  & .modal .tabs button { flex: 0 0 auto; flex-direction: row; gap: 10px; padding: 7px 12px; font-size: 13.5px; border: none; border-radius: 8px; text-align: left; }
+  & .modal .tabs button > svg { color: var(--muted); }
+  & .modal .tabs button.on { background: var(--selected); box-shadow: none; margin: 0; font-weight: 600; }
+  & .modal .tabs button.on > svg { color: var(--accent); }
+  & .modal .tabs + .panel { height: 470px; padding: 4px 6px 0 0; }
+  & .veil .box { border: none; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px var(--shadow); }
+  & .veil .box input { padding: 16px 20px; font-size: 16px; }
+  & .veil .box button { padding: 9px 20px; }
+  & :is(.ctx, .drop) { max-height: calc(100vh - 56px); overflow: hidden auto; }
+
+  /* neon edge instead of a shadow nobody sees on black */
+  &:is([data-skin="cyber"], [data-skin="sorciere"]) :is(.modal, .veil .box, .ctx, .drop) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 30px var(--shadow); }
+  /* no shadow at all in ASCII: plain lines */
+  &[data-skin="ascii"] :is(.ctx, .drop, .veil .box) { border: 1px solid var(--chrome-border-dark); }
+}

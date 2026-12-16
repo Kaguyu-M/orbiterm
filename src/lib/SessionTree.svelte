@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tr } from "./i18n.svelte";
+  import { theme } from "./theme.svelte";
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte";
   import { api, asApiError, describe, isLinked, protocol, type Folder, type Session } from "./api";
@@ -373,7 +374,7 @@
 {/snippet}
 
 <!-- a right click under the rows (empty space) gives the menu of the root -->
-<div class="tree" class:dragging={!!drag} role="tree" tabindex="-1" aria-multiselectable="true" bind:this={tree} oncontextmenu={(e) => !e.defaultPrevented && folderMenu(e, null)} data-session-tree>
+<div class="tree" class:dragging={!!drag} class:tight={app.prefs.treeTight} role="tree" tabindex="-1" aria-multiselectable="true" bind:this={tree} oncontextmenu={(e) => !e.defaultPrevented && folderMenu(e, null)} data-session-tree>
   <div
     class="row folder root"
     class:drop={dropTarget === ""}
@@ -399,7 +400,7 @@
     {/each}
   {/if}
   {#if app.store.sessions.length === 0 && app.store.folders.length === 0}
-    <p class="empty">{tr("Aucune session enregistrée.")}<br />{tr("Bouton « Session » de la barre d'outils, ou clic droit ici.")}</p>
+    <p class="empty">{tr("Aucune session enregistrée.")}<br />{theme.modern ? tr("Bouton « Nouvelle session », ou clic droit ici.") : tr("Bouton « Session » de la barre d'outils, ou clic droit ici.")}</p>
   {/if}
   {#if drag}
     <div class="ghost" class:ok={dropTarget !== null} style:left="{drag.x + 12}px" style:top="{drag.y + 14}px">{drag.label}{dropTarget !== null ? ` → ${folderPath(dropTarget)}` : ""}</div>
