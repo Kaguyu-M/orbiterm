@@ -301,6 +301,9 @@
     status = tr("Ouverture du bureau à distance…");
     const v = await api.rdpUrl(connId);
     desk = { w: v.width, h: v.height };
+    // a new connection: its clock, its counters and its transport are not those of the previous one
+    Object.assign(stat, { frames: 0, bytes: 0, base: Infinity, lag: 0, maxLag: 0, since: performance.now(), wire: 0, wire0: 0, rtt: -1, kbps: 0, udp: false });
+    statText = "";
     const s = new WebSocket(v.url);
     s.binaryType = "arraybuffer";
     ws = s;

@@ -372,6 +372,30 @@ pub use connection::*;
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_lost_update_asks_for_the_whole_picture_then_less_and_less_often() {
+        let t = std::time::Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let mut r = Repair::new();
+        assert!(!r.due(0, at(0)));
+        assert!(r.due(1, at(1)));
+        assert!(!r.due(1, at(2)), "already repaired");
+        assert!(!r.due(5, at(2)), "too soon");
+        assert!(r.due(5, at(3)));
+        assert!(!r.due(6, at(8)));
+        assert!(r.due(6, at(9)));
+        // the graphics channel was opened again: its count starts over
+        assert!(!r.due(0, at(100)));
+        assert!(r.due(1, at(101)));
+    }
+
+    #[test]
+    fn a_silent_close_is_a_lost_link_when_the_picture_is_on_udp() {
+        assert!(closed_by_server(true).is_err());
+        let (ended, _) = crate::ssh::split_reason(closed_by_server(false).unwrap());
+        assert!(ended, "xrdp logoff: the tab may close");
+    }
+
+    #[test]
     fn tab_messages() {
         use super::WsIn;
         let p = |s: &str| serde_json::from_str::<WsIn>(s).map_err(|e| e.to_string());

@@ -198,7 +198,7 @@ pub(super) fn connector_config(p: &RdpParams, slow: bool) -> AppResult<ironrdp_c
         pointer_software_rendering: false,
         // reliable UDP (MS-RDPEUDP + TLS), the channels moved onto it by Soft-Sync, as mstsc
         // does (the lossy transport is not implemented; Windows forces it to TCP by default anyway)
-        multitransport_flags: (p.udp && crate::rdp_udp::allowed()).then_some(
+        multitransport_flags: p.udp.then_some(
             ironrdp_pdu::gcc::MultiTransportFlags::TRANSPORT_TYPE_UDP_FECR
                 | ironrdp_pdu::gcc::MultiTransportFlags::TRANSPORT_TYPE_UDP_PREFERRED
                 | ironrdp_pdu::gcc::MultiTransportFlags::SOFT_SYNC_TCP_TO_UDP,
@@ -385,6 +385,8 @@ pub(super) struct Channels {
     pub(super) rdpdr: Option<mpsc::UnboundedReceiver<Vec<u8>>>,
     /// UDP transport the dynamic channels may move onto (see crate::rdp_udp)
     pub(super) udp: Option<ironrdp_rdpeudp_tokio::UdpTransport>,
+    /// `host:port`, the key of the UDP failures (see [crate::rdp_udp::failed])
+    pub(super) server: String,
 }
 
 /// How the connection sequence ended.
@@ -412,6 +414,12 @@ async fn establish(
     prompter: HostKeyPrompter,
     redirect: Option<&ServerRedirectionPdu>,
 ) -> AppResult<Established> {
+    // key of the UDP failures: the server asked for, whatever the redirections
+    let server = format!("{}:{}", p.host, p.port);
+    if p.udp && !crate::rdp_udp::allowed(&server) {
+        log::info!("RDP : {server} reste en TCP (transport UDP interrompu il y a peu)");
+        p.udp = false;
+    }
     if let Some(r) = redirect {
         // GNOME Remote Desktop sends the client back to the same address (login screen, then the
         // user's session); a target address is only followed without an RD Gateway
@@ -494,7 +502,7 @@ async fn establish(
             connector = connector.with_rdstls();
         }
     }
-    let mut channels = Channels { clip: None, gpu: gpu_queue, drive: false, audio: None, rdpdr: rdpdr_rx, udp: None };
+    let mut channels = Channels { clip: None, gpu: gpu_queue, drive: false, audio: None, rdpdr: rdpdr_rx, udp: None, server };
     if let Some(cliprdr) = clip_static {
         connector.attach_static_channel(cliprdr);
         channels.clip = clip_rx;
@@ -573,7 +581,7 @@ async fn establish(
     // UDP transport offered by the server (see crate::rdp_udp): opened to the address of the TCP
     // connection, the session stays on TCP when it cannot be
     let mut udp: Option<ironrdp_rdpeudp_tokio::UdpTransport> = None;
-    let udp_peer = peer.filter(|_| p.udp && crate::rdp_udp::allowed());
+    let udp_peer = peer.filter(|_| p.udp);
     let host = p.host.clone();
     let result = tokio::time::timeout(
         Duration::from_secs(40),

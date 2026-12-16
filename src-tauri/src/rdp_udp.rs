@@ -20,9 +20,31 @@ use ironrdp_rdpeudp_tokio::{connect_udp, UdpTlsConfig, UdpTransport, UdpTranspor
 use ironrdp_svc::SvcMessage;
 use x509_cert::der::Decode as _;
 
+/// Servers (`host:port`) whose UDP transport broke during a session, and when.
+static FAILED: std::sync::Mutex<std::collections::BTreeMap<String, std::time::Instant>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// How long such a server is reached over TCP only. A VPN or a firewall that drops an UDP flow
+/// does it again a few minutes later, and Windows ends the whole connection each time.
+const TCP_ONLY: Duration = Duration::from_secs(3600);
+
+/// Whether the UDP transport may be used with `server` (`host:port`).
 /// Diagnostics: ORBITERM_RDP_NOUDP=1 keeps every session on TCP.
-pub fn allowed() -> bool {
+pub fn allowed(server: &str) -> bool {
     std::env::var_os("ORBITERM_RDP_NOUDP").is_none()
+        && !FAILED.lock().is_ok_and(|f| f.get(server).is_some_and(|t| t.elapsed() < TCP_ONLY))
+}
+
+/// The UDP transport broke while the session used it: the next connections stay on TCP.
+pub fn failed(server: &str) {
+    log::warn!("RDP : transport UDP interrompu avec {server}, reconnexion en TCP");
+    if let Ok(mut f) = FAILED.lock() {
+        f.insert(server.to_string(), std::time::Instant::now());
+    }
+}
+
+/// Reason of a connection lost with its UDP transport.
+pub fn lost() -> String {
+    tr!("transport UDP interrompu", "UDP transport interrupted")
 }
 
 /// The UDP channel must open quickly: the end of the logon waits for it, and a network that
@@ -221,6 +243,14 @@ mod tests {
         let mut wire = vec![(sh.data.len() + 2) as u8, ironrdp_pdu::rdp::autodetect::TYPE_ID_AUTODETECT_RESPONSE];
         wire.extend_from_slice(&sh.data);
         ironrdp_core::decode(&wire).unwrap()
+    }
+
+    #[test]
+    fn a_server_whose_udp_broke_is_reached_over_tcp() {
+        assert!(allowed("a.test:3389"));
+        failed("a.test:3389");
+        assert!(!allowed("a.test:3389"));
+        assert!(allowed("b.test:3389"));
     }
 
     #[test]

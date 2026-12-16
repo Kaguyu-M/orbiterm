@@ -50,8 +50,9 @@ async fn send_out<W: ironrdp_tokio::FramedWrite>(
 /// (the server sends the whole desktop again). With the mode already in use and `on`, the reset
 /// alone (a new tab needs the whole desktop). Returns the bytes to send and whether the reset was
 /// requested (else they only hold frame acknowledgements and the mode stays), `None` when
-/// there is nothing to send; `Err` while the channel is not ready.
-fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool) -> Result<Option<(Out, bool)>, ()> {
+/// there is nothing to send; `Err` while the channel is not ready. `force`: reset even when
+/// nothing changes (see [Repair]).
+fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool, force: bool) -> Result<Option<(Out, bool)>, ()> {
     let Some(mut gfx) = stage.get_dvc_mut::<GraphicsPipelineClient>() else {
         return Ok(None);
     };
@@ -61,7 +62,7 @@ fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool) -> Result<Opti
     }
     let id = gfx.channel_id();
     let p = gfx.processor_mut();
-    let reset = p.gpu_passthrough() != on || on;
+    let reset = p.gpu_passthrough() != on || on || force;
     if !reset {
         return Ok(None);
     }
@@ -80,6 +81,46 @@ fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool) -> Result<Opti
         .ok()
         .and_then(|m| crate::rdp_udp::route(stage, id, m).ok());
     Ok(frame.map(|f| (f, switched)))
+}
+
+/// Picture updates that could not be decoded leave a wrong picture behind: the server believes
+/// they were shown, and only sends what changes next on top of them. Decides when to ask it for
+/// the whole desktop again: soon after the first loss, then less and less often (a server whose
+/// updates never decode must not make the picture restart all the time).
+pub(super) struct Repair {
+    seen: u64,
+    delay: Duration,
+    next: Option<std::time::Instant>,
+}
+
+impl Repair {
+    pub(super) fn new() -> Self {
+        Self { seen: 0, delay: Duration::from_secs(2), next: None }
+    }
+
+    /// `dropped`: updates lost since the graphics channel opened.
+    pub(super) fn due(&mut self, dropped: u64, now: std::time::Instant) -> bool {
+        // a new channel counts from zero again
+        self.seen = self.seen.min(dropped);
+        if dropped == self.seen || self.next.is_some_and(|t| now < t) {
+            return false;
+        }
+        self.seen = dropped;
+        self.next = Some(now + self.delay);
+        self.delay = (self.delay * 3).min(Duration::from_secs(300));
+        true
+    }
+}
+
+/// The server closed the TCP connection without a word. Alone it is a normal end (logoff on
+/// xrdp). With the picture on UDP it is a lost link: when its UDP transport fails, Windows drops
+/// the session's TCP connection as well, and the session itself goes on over there.
+pub(super) fn closed_by_server(on_udp: bool) -> Result<String, String> {
+    if on_udp {
+        Err(crate::rdp_udp::lost())
+    } else {
+        Ok(ended(tr!("session RDP fermée par le serveur", "RDP session closed by the server")))
+    }
 }
 
 fn gpu_on(stage: &ironrdp_session::ActiveStage) -> bool {
@@ -472,7 +513,7 @@ pub(super) async fn active_session(
     let mut last_pointer: Option<Vec<u8>> = None;
     // last network measurement of the server (message for the tab)
     let mut link: Option<Vec<u8>> = None;
-    let Channels { clip: mut clip_rx, gpu: gpu_queue, drive, audio: mut audio_rx, rdpdr: mut rdpdr_rx, mut udp } = channels;
+    let Channels { clip: mut clip_rx, gpu: gpu_queue, drive, audio: mut audio_rx, rdpdr: mut rdpdr_rx, mut udp, server } = channels;
     // the response accepting the tunnel has gone out: the server may now move channels onto it
     if udp.is_some() {
         stage.enable_reliable_udp_dvc_tunnel().map_err(|e| e.to_string())?;
@@ -502,6 +543,8 @@ pub(super) async fn active_session(
     let mut gpu = false;
     let mut gpu_sent: u64 = 0;
     let mut gpu_shown: u64 = 0;
+    let mut repair = Repair::new();
+    let mut force_reset = false;
     // viewer kept across a redirection: the new desktop replaces the old one
     if viewer.is_some() {
         emit(&mut viewer, Message::binary(size_message(image.width(), image.height())));
@@ -701,7 +744,11 @@ pub(super) async fn active_session(
                     Ok(f) => f,
                     // the server closed the connection cleanly (xrdp logoff, …)
                     Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                        return Ok(ended(tr!("session RDP fermée par le serveur", "RDP session closed by the server")));
+                        let on_udp = udp.is_some() && stage.reliable_udp_dvc_tunnel_in_use();
+                        if on_udp {
+                            crate::rdp_udp::failed(&server);
+                        }
+                        return closed_by_server(on_udp);
                     }
                     Err(e) => return Err(e.to_string()),
                 };
@@ -758,7 +805,8 @@ pub(super) async fn active_session(
                     // the tunnel closed: channels moved onto it are lost (the tab reconnects);
                     // before Soft-Sync, the session just goes on over TCP
                     if stage.reliable_udp_dvc_tunnel_in_use() {
-                        return Err("transport UDP interrompu".into());
+                        crate::rdp_udp::failed(&server);
+                        return Err(crate::rdp_udp::lost());
                     }
                     log::info!("RDP : transport UDP fermé avant usage, la session reste en TCP");
                     udp = None;
@@ -1007,10 +1055,17 @@ pub(super) async fn active_session(
             want_gpu = Some((true, std::time::Instant::now()));
         }
 
+        let dropped = stage.get_dvc::<GraphicsPipelineClient>().map_or(0, |g| g.processor().dropped_updates());
+        if want_gpu.is_none() && repair.due(dropped, std::time::Instant::now()) {
+            log::warn!("RDP : {dropped} mise(s) à jour d'image perdue(s), image complète redemandée");
+            want_gpu = Some((gpu, std::time::Instant::now()));
+            force_reset = true;
+        }
+
         // graphics pipeline composited by the tab: switch asked by the tab, once the channel is ready
         if let Some((on, since)) = want_gpu {
             let on = on && gpu_queue.is_some();
-            let answer = match gpu_switch(&mut stage, on) {
+            let answer = match gpu_switch(&mut stage, on, force_reset) {
                 Ok(Some((f, switched))) => {
                     send_out(f, &mut writer, udp.as_ref()).await?;
                     Some(if switched { on } else { gpu_on(&stage) })
@@ -1022,6 +1077,7 @@ pub(super) async fn active_session(
             };
             if let Some(now_on) = answer {
                 want_gpu = None;
+                force_reset = false;
                 gpu = now_on;
                 if let Some(q) = &gpu_queue
                     && let Ok(mut q) = q.lock()
