@@ -22,7 +22,7 @@
   import TermBar from "$lib/TermBar.svelte";
   import { app, HOME, type Tab } from "$lib/app.svelte";
   import { SPLIT_LABELS, type SplitMode } from "$lib/prefs";
-  import { UI_THEMES, otherForm, otherTone, themeOf, type UiTheme } from "$lib/themes";
+  import { UI_THEMES, otherForm, otherTone, terminalOf, themeOf, type UiTheme } from "$lib/themes";
   import ImportDialog from "$lib/ImportDialog.svelte";
   import PasswordsDialog from "$lib/PasswordsDialog.svelte";
   import SettingsDialog from "$lib/SettingsDialog.svelte";
@@ -516,6 +516,7 @@
     else delete root.dataset.form;
     theme.dark = dark;
     theme.modern = known.modern;
+    theme.term = terminalOf(known, dark);
     getCurrentWindow().setTheme(known.dark === null ? null : dark ? "dark" : "light").catch(() => {});
   });
 

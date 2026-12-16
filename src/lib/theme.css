@@ -317,6 +317,10 @@
   border-style: solid;
   background-image: none !important;
 }
+/* the danger colour is white here: dark text on it */
+:root[data-skin="ascii"] :is(.tbar, .rdp) .end {
+  color: #000000;
+}
 /* a text-mode menu bar: words, the open one in reverse video */
 :root[data-skin="ascii"] .menubar button {
   border-color: transparent;

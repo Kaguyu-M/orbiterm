@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { UI_THEMES, otherForm, otherTone, themeOf } from "./themes";
+import { UI_THEMES, otherForm, otherTone, terminalOf, themeOf } from "./themes";
+import { BUILTIN_THEMES, luminance } from "./termthemes";
 
 it("has every classic theme in the modern form, with the same palette", () => {
   const classic = UI_THEMES.filter((t) => !t.modern);
@@ -24,4 +25,13 @@ it("keeps the themes saved by earlier versions", () => {
   expect(["modern", "modern-light", "modern-dark"].map((id) => [themeOf(id).skin, themeOf(id).dark])).toEqual([["violet", null], ["violet", false], ["violet", true]]);
   expect(otherForm("modern-dark")).toBe("dark");
   expect(themeOf("inconnu").id).toBe("system");
+});
+
+it("gives every interface theme terminal colours of the same tone", () => {
+  for (const t of UI_THEMES)
+    for (const dark of t.dark === null ? [true, false] : [t.dark]) {
+      const colors = BUILTIN_THEMES[terminalOf(t, dark)];
+      expect(colors, t.id).toBeDefined();
+      expect(luminance(colors.background) < 0.5, t.id).toBe(dark);
+    }
 });

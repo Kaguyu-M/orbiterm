@@ -1,4 +1,5 @@
 import { tr, tk } from "./i18n.svelte";
+import { theme } from "./theme.svelte";
 // Colour themes of the terminals: the built-in ones and the user's own (made in the theme
 // editor of the settings, saved with the preferences).
 
@@ -70,7 +71,7 @@ export const BUILTIN_THEMES: Record<string, ThemeColors> = {
     black: "#1d2027", brightBlack: "#5b6470", white: "#c9d1db", brightWhite: "#ffffff", yellow: "#a87b00", brightYellow: "#b88a00" },
   solarized: { background: "#002b36", foreground: "#93a1a1", cursor: "#93a1a1", selectionBackground: "#2a4a55" },
   // palette Orbiterm : brun profond / crème / ambre / olive
-  orbiterm: { background: "#28251f", foreground: "#f3ede0", cursor: "#d9a35f", cursorAccent: "#28251f", selectionBackground: "#58402b",
+  brun: { background: "#28251f", foreground: "#f3ede0", cursor: "#d9a35f", cursorAccent: "#28251f", selectionBackground: "#58402b",
     black: "#28251f", red: "#c0583f", green: "#8f9a5c", yellow: "#d9a35f", blue: "#7f95a8", magenta: "#b0806a", cyan: "#8fae9c", white: "#d8cfbd",
     brightBlack: "#62553b", brightRed: "#e07a5f", brightGreen: "#b5c07a", brightYellow: "#f0c27e", brightBlue: "#a3b8c9", brightMagenta: "#d4a38b", brightCyan: "#b3d1bf", brightWhite: "#f3ede0" },
   creme: { background: "#f3ede0", foreground: "#28251f", cursor: "#9c6f3e", cursorAccent: "#f3ede0", selectionBackground: "#e0cfae",
@@ -106,11 +107,19 @@ export const BUILTIN_THEMES: Record<string, ThemeColors> = {
     brightBlack: "#5f5170", brightRed: "#ff6f96", brightGreen: "#c4f0b0", brightYellow: "#f5cf7c", brightBlue: "#a9b5f5", brightMagenta: "#dc8ee3", brightCyan: "#a2ebdf", brightWhite: "#fbf8f3" },
 };
 
+/**
+ * Follows the interface theme. The id is the one every session got by default while it only meant
+ * the brown theme: the saved sessions follow without being rewritten, older versions still read them.
+ */
+export const AUTO_THEME = "orbiterm";
+export const resolveTheme = (id: string): string => (id === AUTO_THEME ? theme.term : id);
+
 export const BUILTIN_LABELS: Array<[string, string]> = [
+  [AUTO_THEME, tk("Assorti au thème de l'interface")],
   ["dark", tk("Noir")],
   ["light", tk("Clair")],
   ["solarized", tk("Solarized")],
-  ["orbiterm", tk("Orbiterm brun")],
+  ["brun", tk("Orbiterm brun")],
   ["creme", tk("Orbiterm crème")],
   ["cyber", tk("Cyberpunk néon")],
   ["graphite", tk("Gris sombre")],
@@ -125,7 +134,7 @@ export const BUILTIN_LABELS: Array<[string, string]> = [
 export function themeColors(id: string, custom: CustomTheme[] = []): ThemeColors {
   const c = custom.find((t) => t.id === id);
   if (c) return { ...c.colors };
-  return { ...(BUILTIN_THEMES[id] ?? BUILTIN_THEMES.dark) };
+  return { ...(BUILTIN_THEMES[resolveTheme(id)] ?? BUILTIN_THEMES.dark) };
 }
 
 /** Every colour of a theme, the ones it leaves out taken from xterm's defaults. */

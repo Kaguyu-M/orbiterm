@@ -496,7 +496,7 @@ async fn welcome_box_before_the_shell_output() {
         assert!(start < text.find("Bienvenue").unwrap(), "box after the server output");
         let line = text.lines().find(|l| l.contains("Redirection X11")).unwrap().to_string();
         if x11 {
-            assert!(line.contains('✓') && !line.contains('✗'), "{line}");
+            assert!(line.contains('✓') && !line.contains('×'), "{line}");
         } else {
             assert!(line.contains("désactivée"), "{line}");
         }

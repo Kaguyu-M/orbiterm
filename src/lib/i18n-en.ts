@@ -1184,6 +1184,7 @@ export const EN: Record<string, string> = {
   // SettingsDialog.svelte
   "premier détecté : {name}": "first found: {name}",
   "Barre d'état (seulement quand un tunnel, un serveur, MultiExec ou un enregistrement est actif)": "Status bar (only while a tunnel, a server, MultiExec or a recording is active)",
+  "Assorti au thème de l'interface": "Matches the interface theme",
   "Style moderne": "Modern style",
   "Style classique": "Classic style",
   "Menu": "Menu",

@@ -32,7 +32,7 @@
   import { actionOf } from "./shortcuts";
   import { imageUrl } from "./termbg";
   import { ensureLoaded } from "./fonts";
-  import { isLight, themeColors, withAlpha } from "./termthemes";
+  import { isLight, resolveTheme, themeColors, withAlpha } from "./termthemes";
 
   let {
     tabKey,
@@ -113,7 +113,7 @@
   // colours (built-in or custom theme), and the background image of the settings
   const colors = $derived(themeColors(settings.theme, prefs.customThemes));
   const light = $derived(isLight(settings.theme, prefs.customThemes));
-  const tone = $derived(settings.theme === "ascii" ? "mono" : light ? "light" : "dark");
+  const tone = $derived(resolveTheme(settings.theme) === "ascii" ? "mono" : light ? "light" : "dark");
   let bgUrl = $state("");
   $effect(() => {
     const path = prefs.termBgImage;
@@ -131,6 +131,9 @@
     bgUrl ? `linear-gradient(${veil}, ${veil}), url("${bgUrl}") ${FITS[prefs.termBgFit] ?? FITS.cover}, ${colors.background ?? "#000000"}` : cellBg,
   );
   const xtermTheme = $derived({ ...colors, background: cellBg });
+  // programs write in white and bright yellow for dark screens: on a light one xterm darkens what could
+  // not be read (not over an image, where it does not know the real background)
+  const contrast = $derived(light && !bgUrl ? 4.5 : 1);
 
   function sendSize() {
     if (!term || !connId) return;
@@ -170,6 +173,7 @@
       allowTransparency: true,
       allowProposedApi: true,
       theme: xtermTheme,
+      minimumContrastRatio: contrast,
     });
     fit = new FitAddon();
     term.loadAddon(fit);
@@ -326,6 +330,7 @@
       fontWeight: (prefs.termFontWeight || "normal") as FontWeight,
       fontWeightBold: (prefs.termFontWeightBold || "bold") as FontWeight,
       theme: xtermTheme,
+      minimumContrastRatio: contrast,
     };
     if (!term) return;
     Object.assign(term.options, o);

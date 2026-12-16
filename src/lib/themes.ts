@@ -38,6 +38,13 @@ export const UI_THEMES: ThemeDef[] = [
   ...family(false),
 ];
 
+/** Colour theme of the terminals that goes with an interface palette. */
+export function terminalOf(t: ThemeDef, dark: boolean): string {
+  if (t.skin === "") return dark ? "brun" : "creme";
+  if (t.skin === "violet") return dark ? "violet" : "violet-light";
+  return t.skin;
+}
+
 /** An unknown name (older or newer version, edited file) gives the default theme. */
 export const themeOf = (id: string): ThemeDef => UI_THEMES.find((t) => t.id === id) ?? UI_THEMES.find((t) => t.id === "system")!;
 

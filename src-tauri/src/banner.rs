@@ -33,7 +33,7 @@ const TITLE: &str = "\x1b[1;97m";
 const SOFT: &str = "\x1b[37m";
 const ARROW: &str = "\x1b[1;36m";
 const YES: &str = "\x1b[1;32m✓\x1b[0m";
-const NO: &str = "\x1b[1;31m✗\x1b[0m";
+const NO: &str = "\x1b[1;31m×\x1b[0m";
 const RESET: &str = "\x1b[0m";
 
 /// One line of the box: `text` holds colour codes, `plain` is the same text without them.
@@ -200,8 +200,8 @@ mod tests {
         let text = strip(&render(&info, X11State::Refused));
         assert!(text.contains("⮞ Session SSH vers root@192.168.0.205 "));
         assert!(text.contains("• SSH direct        :  ✓"));
-        assert!(text.contains("• Compression SSH   :  ✗"));
-        assert!(text.contains("• Redirection X11   :  ✗  (refusée par le serveur)"));
+        assert!(text.contains("• Compression SSH   :  ×"));
+        assert!(text.contains("• Redirection X11   :  ×  (refusée par le serveur)"));
         assert!(text.contains(&format!("Orbiterm v{}", env!("CARGO_PKG_VERSION"))));
     }
 
