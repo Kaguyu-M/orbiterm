@@ -127,6 +127,55 @@ pub fn result(opened: bool) -> ironrdp_connector::MultitransportResult {
     }
 }
 
+/// The UDP transport, read by a task of its own into a queue the session drains at its pace.
+///
+/// Why: the transport hands its data over through a channel of 64 messages and a 1 MB buffer;
+/// once they are full it stops reading the socket, and its acknowledgements stop with it.
+/// Windows takes that silence for a dead link and ends the whole connection
+/// (`RDP_UDP … UdpEventErrorOnSend`): it did twice in a minute when a busy tab or decoder slowed
+/// the session down on a 1080p desktop. Read at once, the packets are always acknowledged; the
+/// server is held back by the frame acknowledgements instead, as over TCP.
+pub struct Link {
+    tx: ironrdp_rdpeudp_tokio::UdpTransportSender,
+    rx: tokio::sync::mpsc::UnboundedReceiver<ironrdp_rdpeudp_tokio::TunnelMessage>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Link {
+    pub fn new(mut transport: UdpTransport) -> Self {
+        let tx = transport.sender();
+        let (queue, rx) = tokio::sync::mpsc::unbounded_channel();
+        let task = tokio::spawn(async move {
+            while let Some(m) = transport.recv_message().await {
+                if queue.send(m).is_err() {
+                    break;
+                }
+            }
+            // the transport is dropped here: the queue ends, the session sees the tunnel closed
+        });
+        Self { tx, rx, task }
+    }
+
+    /// The next message from the server, `None` once the tunnel is closed.
+    pub async fn recv_message(&mut self) -> Option<ironrdp_rdpeudp_tokio::TunnelMessage> {
+        self.rx.recv().await
+    }
+
+    pub async fn send(&self, data: Vec<u8>) -> Result<(), ironrdp_rdpeudp_tokio::UdpTransportError> {
+        self.tx.send(data).await
+    }
+
+    pub async fn send_message(&self, m: ironrdp_rdpeudp_tokio::TunnelMessage) -> Result<(), ironrdp_rdpeudp_tokio::UdpTransportError> {
+        self.tx.send_message(m).await
+    }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// Network measurements the server makes through the tunnel (MS-RDPBCGR 2.2.14, carried in
 /// tunnel sub-headers, MS-RDPEMT 2.2.1.1.1): round trips answered at once, bandwidth measured
 /// over the tunnel data received between Start and Stop. Unanswered, the server cannot know the

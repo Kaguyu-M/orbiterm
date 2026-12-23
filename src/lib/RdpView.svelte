@@ -34,7 +34,7 @@
   import { app, type Tab } from "./app.svelte";
   import RemoteInfo from "./RemoteInfo.svelte";
   import { createSurface, type Surface } from "./surface";
-  import { GpuCompositor, gpuCapable } from "./gfxgpu";
+  import { GpuCompositor, gpuCapable, hardwareH264 } from "./gfxgpu";
 
   let { tab, active }: { tab: Tab; active: boolean } = $props();
 
@@ -63,6 +63,8 @@
   let gpuFrames = 0;
   let gpuPresent = false;
   let gpuNote = "";
+  /** H.264 decoded by the tab (Windows with a hardware decoder), else by Orbiterm */
+  let tabDecodes = false;
   /** Can the tab composite the pipeline? "" when it can, else why not. */
   function gpuWhyNot(): string {
     if (!app.prefs.rdpGpu) return tr("dessin GPU désactivé");
@@ -214,7 +216,7 @@
   function gpuLabel(): string {
     if (gpu) {
       const s = gpu.stats;
-      if (!IS_WINDOWS) return "GPU (composition)";
+      if (!tabDecodes) return "GPU (composition)";
       return `GPU H.264${s.pictures ? ` (${tr("décodage")} ${(s.decodeMs / s.pictures).toFixed(1)} ms)` : ""}`;
     }
     return (surf?.kind === "webgl" ? "GPU" : "2D") + (gpuNote ? ` (${tr("composition GPU arrêtée : {why}", { why: gpuNote })})` : "");
@@ -314,7 +316,12 @@
       sentScale = scaleNow();
       if (active) canvas.focus();
       const why = gpuWhyNot();
-      send({ t: "g", on: !why, why });
+      // Windows: the tab decodes H.264 only with the graphics card, else Orbiterm does
+      void (IS_WINDOWS && !why ? hardwareH264() : Promise.resolve(IS_WINDOWS)).then((dec) => {
+        if (ws !== s) return;
+        tabDecodes = dec;
+        send({ t: "g", on: !why, why, dec });
+      });
       setTimeout(requestFit, 300);
       syncClip();
     };

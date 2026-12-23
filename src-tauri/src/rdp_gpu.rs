@@ -85,6 +85,129 @@ impl Batch {
     }
 }
 
+/// Frames sent to the tab and not shown yet, beyond which the next ones wait (see [Pacer]).
+const MAX_AHEAD: usize = 2;
+
+/// Frames for the tab, held while it is behind.
+///
+/// Why: a tab slower than the server (a 1080p picture decoded here is 3 MB of YUV planes, ~60 MB/s
+/// at 20 i/s) received every frame anyway; they piled up in the WebSocket and the picture shown
+/// was up to half a second old. Now at most [`MAX_AHEAD`] frames wait for the tab; the frames
+/// arriving meanwhile are joined into one, where a decoded picture (`31`) covered by a later one
+/// of the same surface is left out, so the tab draws the latest picture and skips the stale ones.
+/// The server's frames are still all acknowledged, once the frame holding them is shown.
+#[derive(Default)]
+pub struct Pacer {
+    /// commands of the server frame being received
+    open: Vec<Vec<u8>>,
+    /// complete frames not sent yet, joined, with the number of server frames they hold
+    ready: Option<(Vec<Vec<u8>>, usize)>,
+    /// server frames held by each frame sent and not shown yet, oldest first
+    sent: std::collections::VecDeque<usize>,
+    /// decoded pictures left out (statistics)
+    pub skipped: u64,
+}
+
+impl Pacer {
+    /// A command from the graphics pipeline; [`END_FRAME`] closes a server frame.
+    pub fn push(&mut self, m: Vec<u8>) {
+        if m.first() != Some(&END_FRAME) {
+            self.open.push(m);
+            return;
+        }
+        let frame = std::mem::take(&mut self.open);
+        match &mut self.ready {
+            Some((msgs, n)) => {
+                msgs.extend(frame);
+                *n += 1;
+                self.skipped += supersede(msgs) as u64;
+            }
+            None => self.ready = Some((frame, 1)),
+        }
+    }
+
+    /// The frames to send now, joined, with the number of server frames they hold: none while
+    /// `limit` frames wait for the tab (`None` = no limit, nothing paces the tab).
+    pub fn take(&mut self, limit: Option<usize>) -> Option<(Vec<Vec<u8>>, usize)> {
+        if limit.is_some_and(|l| self.sent.len() >= l) {
+            return None;
+        }
+        let r = self.ready.take()?;
+        // unpaced (no tab, or diagnostics), nothing will be acknowledged by the tab
+        if limit.is_some() {
+            self.sent.push_back(r.1);
+        }
+        Some(r)
+    }
+
+    /// The default limit, [`MAX_AHEAD`].
+    pub fn limit() -> Option<usize> {
+        Some(MAX_AHEAD)
+    }
+
+    /// The tab has shown `n` more of the frames sent.
+    pub fn shown(&mut self, n: u64) {
+        for _ in 0..n {
+            if self.sent.pop_front().is_none() {
+                break;
+            }
+        }
+    }
+
+    /// Server frames received completely and not shown by the tab yet (their acknowledgements wait).
+    pub fn unshown(&self) -> usize {
+        self.sent.iter().sum::<usize>() + self.ready.as_ref().map_or(0, |r| r.1)
+    }
+
+    /// A new tab: it counts its frames from zero and has none of the ones sent before.
+    pub fn new_viewer(&mut self) {
+        self.sent.clear();
+    }
+
+    pub fn clear(&mut self) {
+        self.open.clear();
+        self.ready = None;
+        self.sent.clear();
+    }
+}
+
+/// Area and rectangles of a decoded picture message (`31`).
+fn yuv_parts(m: &[u8]) -> Option<(u16, Vec<[u16; 4]>)> {
+    let u = |o: usize| m.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    if m.first() != Some(&31) {
+        return None;
+    }
+    let (id, n) = (u(1)?, usize::from(u(3)?));
+    let rects = (0..n)
+        .map(|i| Some([u(5 + i * 8)?, u(7 + i * 8)?, u(9 + i * 8)?, u(11 + i * 8)?]))
+        .collect::<Option<Vec<_>>>()?;
+    Some((id, rects))
+}
+
+/// Leaves out the decoded pictures whose every rectangle a later decoded picture of the same
+/// surface paints again, with only decoded pictures in between (any other command may read or
+/// change the surface). Returns how many were left out.
+fn supersede(msgs: &mut Vec<Vec<u8>>) -> usize {
+    let inside = |a: &[u16; 4], b: &[u16; 4]| b[0] <= a[0] && b[1] <= a[1] && a[2] <= b[2] && a[3] <= b[3];
+    let mut drop = vec![false; msgs.len()];
+    for i in 0..msgs.len() {
+        let Some((id, rects)) = yuv_parts(&msgs[i]) else { continue };
+        for later in &msgs[i + 1..] {
+            let Some((lid, lrects)) = yuv_parts(later) else { break };
+            if lid == id && rects.iter().all(|r| lrects.iter().any(|l| inside(r, l))) {
+                drop[i] = true;
+                break;
+            }
+        }
+    }
+    let n = drop.iter().filter(|d| **d).count();
+    if n > 0 {
+        let mut it = drop.into_iter();
+        msgs.retain(|_| !it.next().unwrap_or(false));
+    }
+    n
+}
+
 /// Handler of the graphics pipeline: records the commands for the tab while the passthrough
 /// is on, does nothing otherwise (the session image is composed by IronRDP).
 pub struct GfxEvents(pub GpuQueue);
@@ -365,6 +488,58 @@ mod tests {
         b.push(&[28, 1, 0]);
         assert_eq!(b.take().unwrap(), [33, 3, 0, 0, 0, 22, 3, 0, 3, 0, 0, 0, 28, 1, 0]);
         assert!(b.take().is_none());
+    }
+
+    fn yuv(id: u16, r: [u16; 4]) -> Vec<u8> {
+        let mut m = vec![31];
+        u16s(&mut m, &[id, 1, r[0], r[1], r[2], r[3], r[0], r[1], r[2] - r[0], r[3] - r[1]]);
+        m
+    }
+    const END: [u8; 5] = [END_FRAME, 0, 0, 0, 0];
+
+    #[test]
+    fn pacer_holds_frames_while_the_tab_is_behind() {
+        let mut p = Pacer::default();
+        for f in 0..2 {
+            p.push(yuv(0, [0, 0, 10, 10]));
+            p.push(END.to_vec());
+            assert_eq!(p.take(Pacer::limit()).map(|r| r.1), Some(1), "frame {f}");
+        }
+        // two frames wait for the tab: the next three are joined, older pictures left out
+        p.push(vec![24, 0, 0]);
+        p.push(yuv(0, [0, 0, 10, 10]));
+        p.push(END.to_vec());
+        p.push(yuv(0, [0, 0, 10, 10]));
+        p.push(END.to_vec());
+        p.push(yuv(0, [0, 0, 20, 20]));
+        p.push(END.to_vec());
+        assert!(p.take(Pacer::limit()).is_none());
+        assert_eq!(p.unshown(), 5);
+        p.shown(1);
+        let (msgs, n) = p.take(Pacer::limit()).unwrap();
+        assert_eq!(n, 3);
+        assert_eq!(msgs, vec![vec![24, 0, 0], yuv(0, [0, 0, 20, 20])]);
+        assert_eq!(p.skipped, 2);
+        assert_eq!(p.unshown(), 4);
+        p.shown(5);
+        assert_eq!(p.unshown(), 0);
+    }
+
+    #[test]
+    fn supersede_keeps_what_others_read_or_do_not_cover() {
+        // a command in between (cache copy) may read the surface: kept
+        let mut m = vec![yuv(0, [0, 0, 10, 10]), vec![26, 0, 0], yuv(0, [0, 0, 10, 10])];
+        assert_eq!(supersede(&mut m), 0);
+        // another surface, or a smaller later picture: kept
+        let mut m = vec![yuv(0, [0, 0, 10, 10]), yuv(1, [0, 0, 10, 10]), yuv(0, [0, 0, 5, 5])];
+        assert_eq!(supersede(&mut m), 0);
+        // covered across a picture of another surface: left out
+        let mut m = vec![yuv(0, [0, 0, 10, 10]), yuv(1, [0, 0, 10, 10]), yuv(0, [0, 0, 10, 10])];
+        assert_eq!(supersede(&mut m), 1);
+        assert_eq!(m, vec![yuv(1, [0, 0, 10, 10]), yuv(0, [0, 0, 10, 10])]);
+        // H.264 for the tab (30) is never left out: its later pictures depend on it
+        let mut m = vec![vec![30, 0, 0, 0, 1], vec![30, 0, 0, 0, 1]];
+        assert_eq!(supersede(&mut m), 0);
     }
 
     #[test]

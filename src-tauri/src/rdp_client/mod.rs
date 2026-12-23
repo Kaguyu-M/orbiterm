@@ -277,6 +277,10 @@ pub fn monitor_layout(monitors: &[(i32, i32, u32, u32, bool)]) -> Option<(u16, u
     Some((w, h, out))
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// Messages from the tab.
 #[derive(Deserialize, Debug)]
 #[serde(tag = "t")]
@@ -319,6 +323,10 @@ enum WsIn {
         /// why the tab cannot (logged)
         #[serde(default)]
         why: String,
+        /// the tab decodes H.264 itself (WebCodecs with a hardware decoder); false: decoded here
+        /// and sent as YUV planes (Windows without a hardware decoder, see crate::rdp_gpu)
+        #[serde(default = "yes")]
+        dec: bool,
     },
 }
 

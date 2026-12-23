@@ -51,6 +51,30 @@ export function gpuCapable(
   );
 }
 
+let hardware: Promise<boolean> | null = null;
+
+/**
+ * Does WebCodecs decode H.264 with the graphics card here? Asked once. Without one (virtual
+ * machines, old graphics cards), its software decoder took ~100 ms per 1080p picture where
+ * Orbiterm's (Media Foundation, as the Windows client) keeps up: the backend then decodes.
+ */
+export function hardwareH264(): Promise<boolean> {
+  hardware ??= (async () => {
+    if (typeof VideoDecoder === "undefined") return false;
+    try {
+      const r = await VideoDecoder.isConfigSupported({
+        codec: "avc1.640028",
+        hardwareAcceleration: "prefer-hardware",
+        optimizeForLatency: true,
+      });
+      return !!r.supported;
+    } catch {
+      return false;
+    }
+  })();
+  return hardware;
+}
+
 // YUV 4:2:0 to RGB as MS-RDPEGFX 3.3.8.3.1 (the backend's own conversion, avc444.rs)
 const YUV_VS = `#version 300 es
 in vec2 p;

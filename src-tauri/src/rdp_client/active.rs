@@ -31,7 +31,7 @@ fn take_frame_acks(stage: &mut ironrdp_session::ActiveStage, keep: usize) -> Res
 async fn send_out<W: ironrdp_tokio::FramedWrite>(
     out: Out,
     writer: &mut W,
-    udp: Option<&ironrdp_rdpeudp_tokio::UdpTransport>,
+    udp: Option<&crate::rdp_udp::Link>,
 ) -> Result<(), String> {
     match out {
         Out::Nothing => Ok(()),
@@ -52,7 +52,7 @@ async fn send_out<W: ironrdp_tokio::FramedWrite>(
 /// requested (else they only hold frame acknowledgements and the mode stays), `None` when
 /// there is nothing to send; `Err` while the channel is not ready. `force`: reset even when
 /// nothing changes (see [Repair]).
-fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool, force: bool) -> Result<Option<(Out, bool)>, ()> {
+fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool, force: bool, tab_dec: bool) -> Result<Option<(Out, bool)>, ()> {
     let Some(mut gfx) = stage.get_dvc_mut::<GraphicsPipelineClient>() else {
         return Ok(None);
     };
@@ -65,6 +65,11 @@ fn gpu_switch(stage: &mut ironrdp_session::ActiveStage, on: bool, force: bool) -
     let reset = p.gpu_passthrough() != on || on || force;
     if !reset {
         return Ok(None);
+    }
+    // where H.264 is decoded: the reset below makes the server start again from a key picture
+    // (Linux: always here, WebKitGTK has no H.264 decoder)
+    if on {
+        p.set_tab_decodes_avc(tab_dec && cfg!(windows));
     }
     // the frames received so far are acknowledged first: the server answers a reset only once
     // no frame waits for its acknowledgement
@@ -513,7 +518,9 @@ pub(super) async fn active_session(
     let mut last_pointer: Option<Vec<u8>> = None;
     // last network measurement of the server (message for the tab)
     let mut link: Option<Vec<u8>> = None;
-    let Channels { clip: mut clip_rx, gpu: gpu_queue, drive, audio: mut audio_rx, rdpdr: mut rdpdr_rx, mut udp, server } = channels;
+    let Channels { clip: mut clip_rx, gpu: gpu_queue, drive, audio: mut audio_rx, rdpdr: mut rdpdr_rx, udp, server } = channels;
+    // read by a task of its own, so its packets are always acknowledged (see crate::rdp_udp::Link)
+    let mut udp = udp.map(crate::rdp_udp::Link::new);
     // the response accepting the tunnel has gone out: the server may now move channels onto it
     if udp.is_some() {
         stage.enable_reliable_udp_dvc_tunnel().map_err(|e| e.to_string())?;
@@ -541,8 +548,11 @@ pub(super) async fn active_session(
     // the tab composited the picture when the server closed the graphics channel
     let mut regain_gpu = false;
     let mut gpu = false;
-    let mut gpu_sent: u64 = 0;
     let mut gpu_shown: u64 = 0;
+    // frames held while the tab is behind (see crate::rdp_gpu::Pacer)
+    let mut pacer = crate::rdp_gpu::Pacer::default();
+    // the tab decodes H.264 itself (Windows, hardware decoder), else it is decoded here
+    let mut tab_dec = true;
     let mut repair = Repair::new();
     let mut force_reset = false;
     // viewer kept across a redirection: the new desktop replaces the old one
@@ -580,6 +590,8 @@ pub(super) async fn active_session(
                         emit(&mut viewer, Message::text(serde_json::json!({ "t": "udp", "on": true }).to_string()));
                     }
                     in_flight = None;
+                    gpu_shown = 0;
+                    pacer.new_viewer();
                     dirty.all(image.width(), image.height());
                     // viewer input → this loop (through the command channel)
                     let tx = cmd_tx.clone();
@@ -601,6 +613,7 @@ pub(super) async fn active_session(
                 Some(Cmd::In(WsIn::Ack { n })) => {
                     in_flight = None;
                     tab_drew = true;
+                    pacer.shown(n.saturating_sub(gpu_shown));
                     gpu_shown = gpu_shown.max(n);
                     if !gpu && paced && !dirty.is_empty() && viewer.is_some() {
                         send_frame(&mut viewer, &image, &mut dirty, started, wire);
@@ -638,9 +651,15 @@ pub(super) async fn active_session(
                     }
                     Vec::new()
                 }
-                Some(Cmd::In(WsIn::Gpu { on, why })) => {
+                Some(Cmd::In(WsIn::Gpu { on, why, dec })) => {
+                    // diagnostics: ORBITERM_RDP_TAB_H264=0/1 forces where H.264 is decoded
+                    tab_dec = match std::env::var("ORBITERM_RDP_TAB_H264").as_deref() {
+                        Ok("0") => false,
+                        Ok("1") => true,
+                        _ => dec,
+                    };
                     if why.is_empty() {
-                        log::info!("RDP : l'onglet demande la composition GPU : {on}");
+                        log::info!("RDP : l'onglet demande la composition GPU : {on} (H.264 décodé par {})", if tab_dec && cfg!(windows) { "l'onglet" } else { "Orbiterm" });
                     } else {
                         log::info!("RDP : composition par l'onglet indisponible ({why})");
                     }
@@ -1042,7 +1061,8 @@ pub(super) async fn active_session(
                 q.on = false;
                 q.clear();
             }
-            (gpu_sent, gpu_shown, acks_held, in_flight) = (0, 0, None, None);
+            (gpu_shown, acks_held, in_flight) = (0, None, None);
+            pacer.clear();
             emit(&mut viewer, Message::text(serde_json::json!({ "t": "g", "on": false }).to_string()));
             dirty.all(image.width(), image.height());
             regain_gpu = true;
@@ -1065,7 +1085,7 @@ pub(super) async fn active_session(
         // graphics pipeline composited by the tab: switch asked by the tab, once the channel is ready
         if let Some((on, since)) = want_gpu {
             let on = on && gpu_queue.is_some();
-            let answer = match gpu_switch(&mut stage, on, force_reset) {
+            let answer = match gpu_switch(&mut stage, on, force_reset, tab_dec) {
                 Ok(Some((f, switched))) => {
                     send_out(f, &mut writer, udp.as_ref()).await?;
                     Some(if switched { on } else { gpu_on(&stage) })
@@ -1085,8 +1105,8 @@ pub(super) async fn active_session(
                     q.on = now_on;
                     q.clear();
                 }
-                gpu_sent = 0;
                 gpu_shown = 0;
+                pacer.clear();
                 acks_held = None;
                 log::info!("RDP : image composée par {}", if now_on { "l'onglet (GPU)" } else { "le moteur" });
                 emit(&mut viewer, Message::text(serde_json::json!({ "t": "g", "on": now_on }).to_string()));
@@ -1104,26 +1124,25 @@ pub(super) async fn active_session(
                 }
                 Err(_) => (Vec::new(), false),
             };
-            // the commands of a frame go in one message (a WebSocket message costs far more
-            // than its bytes to the tab), closed by the frame marker
-            let mut batch = crate::rdp_gpu::Batch::default();
             for m in msgs {
-                if m.first() == Some(&crate::rdp_gpu::END_FRAME) {
-                    if let Some(b) = batch.take() {
-                        emit(&mut viewer, Message::binary(b));
-                    }
-                    gpu_sent += 1;
-                    let mut end = vec![8u8];
-                    end.extend_from_slice(&(started.elapsed().as_millis() as u32).to_le_bytes());
-                    end.extend_from_slice(&((wire.bytes / 1024) as u32).to_le_bytes());
-                    end.push(wire.mode);
-                    emit(&mut viewer, Message::binary(end));
-                } else {
-                    batch.push(&m);
-                }
+                pacer.push(m);
             }
-            if let Some(b) = batch.take() {
-                emit(&mut viewer, Message::binary(b));
+            // the commands of the frames go in one message (a WebSocket message costs far more
+            // than its bytes to the tab), closed by the frame marker; held while the tab is behind
+            let limit = if viewer.is_some() && paced { crate::rdp_gpu::Pacer::limit() } else { None };
+            if let Some((frame, _)) = pacer.take(limit) {
+                let mut batch = crate::rdp_gpu::Batch::default();
+                for m in &frame {
+                    batch.push(m);
+                }
+                if let Some(b) = batch.take() {
+                    emit(&mut viewer, Message::binary(b));
+                }
+                let mut end = vec![8u8];
+                end.extend_from_slice(&(started.elapsed().as_millis() as u32).to_le_bytes());
+                end.extend_from_slice(&((wire.bytes / 1024) as u32).to_le_bytes());
+                end.push(wire.mode);
+                emit(&mut viewer, Message::binary(end));
             }
             if overflow {
                 // the tab no longer reads: the whole desktop again once it does
@@ -1141,7 +1160,7 @@ pub(super) async fn active_session(
             let late = acks_held.is_some_and(|t| t.elapsed() > if gpu { GPU_ACK_HOLD_MAX } else { ACK_HOLD_MAX });
             if viewer.is_none() || !paced || tab_drew || idle || late {
                 let keep = if gpu && viewer.is_some() && paced && !late {
-                    usize::try_from(gpu_sent.saturating_sub(gpu_shown)).unwrap_or(usize::MAX)
+                    pacer.unshown()
                 } else {
                     0
                 };
